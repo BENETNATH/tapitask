@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..db import get_session
-from ..deps import Principal, RateLimiter, client_key, get_principal
+from ..deps import Principal, RateLimiter, client_key, require_jwt
 from ..events import hub
 from ..models import RefreshToken, User, utcnow
 from ..schemas import (
@@ -258,7 +258,7 @@ async def refresh(data: RefreshIn, session: AsyncSession = Depends(get_session))
 
 @router.get("/me", response_model=UserOut)
 async def me(
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(select(User).where(User.id == principal.user_id))
@@ -282,7 +282,7 @@ async def me(
 @router.patch("/me", response_model=UserOut)
 async def update_settings(
     data: UserSettingsIn,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(select(User).where(User.id == principal.user_id))
@@ -384,7 +384,7 @@ async def resend_verification(
 async def change_email(
     request: Request,
     data: ChangeEmailIn,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     await _change_email_limiter.check(f"change-email:{client_key(request)}")
@@ -423,7 +423,7 @@ async def change_email(
 
 @router.post("/totp/setup", response_model=TotpSetupOut)
 async def totp_setup(
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     """Generate a TOTP secret (not yet active until /totp/enable with a valid code)."""
@@ -443,7 +443,7 @@ async def totp_setup(
 @router.post("/totp/enable", status_code=status.HTTP_204_NO_CONTENT)
 async def totp_enable(
     data: TotpEnableIn,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(select(User).where(User.id == principal.user_id))

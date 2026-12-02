@@ -49,32 +49,19 @@ async def test_read_only_key_refused_on_all_mutation_routes(client):
         await client.post("/lists", json={"title": "X"}, headers=kh)
     ).status_code == 403
 
-    # reads remain allowed
-    assert (await client.get("/auth/me", headers=kh)).status_code == 200
+    # Account details require a JWT; checklist reads remain allowed.
+    assert (await client.get("/auth/me", headers=kh)).status_code == 403
+    assert (await client.get("/lists", headers=kh)).status_code == 200
 
 
 @pytest.mark.asyncio
-async def test_read_write_key_passes_mutation_routes(client):
-    import pyotp
-
+async def test_read_write_key_passes_data_mutation_routes_only(client):
     tokens = await register(client, "rwglobal@example.com")
     h = auth_headers(tokens)
     kh = await make_key(client, h, read_only=False)
 
-    assert (
-        await client.patch("/auth/me", json={"settings": {"a": 1}}, headers=kh)
-    ).status_code == 200
-    r = await client.post("/auth/totp/setup", headers=kh)
-    assert r.status_code == 200, r.text
-    secret = r.json()["secret"]
-    token = r.json()["token"]
-    assert (
-        await client.post(
-            "/auth/totp/enable",
-            json={"code": pyotp.TOTP(secret).now(), "token": token},
-            headers=kh,
-        )
-    ).status_code == 204
+    assert (await client.patch("/auth/me", json={"settings": {"a": 1}}, headers=kh)).status_code == 403
+    assert (await client.post("/auth/totp/setup", headers=kh)).status_code == 403
     assert (
         await client.post("/lists", json={"title": "X"}, headers=kh)
     ).status_code == 201
