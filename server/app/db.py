@@ -26,19 +26,30 @@ def create_sqlite_engine(url: str):
     (attente d'écrivain plutôt que SQLITE_BUSY).
     """
     if ":memory:" in url:
-        return create_async_engine(
+        engine = create_async_engine(
             url,
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
-    engine = create_async_engine(url, connect_args={"check_same_thread": False})
+    else:
+        engine = create_async_engine(url, connect_args={"check_same_thread": False})
 
     @event.listens_for(engine.sync_engine, "connect")
-    def _sqlite_pragmas(dbapi_connection, connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA busy_timeout=10000")
-        cursor.close()
+    def _sqlite_connect(dbapi_connection, connection_record):
+        if ":memory:" not in url:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA busy_timeout=10000")
+            cursor.close()
+        # Le lower() intégré de SQLite est ASCII-only : remplacé par une
+        # version unicode pour que les recherches ILIKE insensibles à la
+        # casse se comportent comme sur PostgreSQL (spec 2026-12-02 §1).
+        dbapi_connection.create_function(
+            "lower",
+            1,
+            lambda s: s.lower() if isinstance(s, str) else s,
+            deterministic=True,
+        )
 
     return engine
 

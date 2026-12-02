@@ -17,8 +17,15 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
+from pydantic import ValidationError
 
-from .deps import Principal, accessible_list, get_principal, rate_limit_principal
+from .deps import (
+    Principal,
+    accessible_list,
+    get_principal,
+    rate_limit_principal,
+    require_write,
+)
 from .models import Role
 
 router = APIRouter(prefix="/mcp", tags=["mcp"])
@@ -81,6 +88,123 @@ TOOLS = [
             "required": ["list_id", "item_id"],
         },
     },
+    # spec 2026-12-02 MD-3 : les 8 outils « pleins droits ». Chacun réutilise
+    # le handler REST équivalent (guards + effets de bord), pas de copie.
+    {
+        "name": "create_list",
+        "description": "Create a new list.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string"},
+                "color": {"type": ["string", "null"], "pattern": "^#[0-9A-Fa-f]{6}$"},
+                "folder": {"type": ["string", "null"]},
+            },
+            "required": ["title"],
+        },
+    },
+    {
+        "name": "patch_list",
+        "description": "Change a list's title, color and/or folder.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "list_id": {"type": "string"},
+                "title": {"type": "string"},
+                "color": {"type": ["string", "null"], "pattern": "^#[0-9A-Fa-f]{6}$"},
+                "folder": {"type": ["string", "null"]},
+            },
+            "required": ["list_id"],
+        },
+    },
+    {
+        "name": "delete_list",
+        "description": "Delete a list (destructive, owner only).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"list_id": {"type": "string"}},
+            "required": ["list_id"],
+        },
+    },
+    {
+        "name": "add_item",
+        "description": (
+            "Add one item with full fields (notes, due date, recurrence, "
+            "sub-task). Use add_items for a bulk of plain labels."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "list_id": {"type": "string"},
+                "label": {"type": "string"},
+                "notes": {"type": ["string", "null"]},
+                "due_date": {"type": ["string", "null"]},
+                "recurrence": {
+                    "type": "string",
+                    "enum": ["none", "daily", "weekly", "monthly"],
+                },
+                "parent_id": {"type": ["string", "null"]},
+            },
+            "required": ["list_id", "label"],
+        },
+    },
+    {
+        "name": "update_item",
+        "description": (
+            "Update an item's fields. `done` is NOT a field here: use "
+            "check_item to check/uncheck (that is what spawns the next "
+            "recurrence occurrence)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "item_id": {"type": "string"},
+                "label": {"type": "string"},
+                "notes": {"type": ["string", "null"]},
+                "due_date": {"type": ["string", "null"]},
+                "recurrence": {
+                    "type": "string",
+                    "enum": ["none", "daily", "weekly", "monthly"],
+                },
+                "parent_id": {"type": ["string", "null"]},
+                "position": {"type": "integer"},
+            },
+            "required": ["item_id"],
+        },
+    },
+    {
+        "name": "delete_item",
+        "description": "Delete an item (destructive).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"item_id": {"type": "string"}},
+            "required": ["item_id"],
+        },
+    },
+    {
+        "name": "clear_done",
+        "description": "Delete every checked item of a list (destructive).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"list_id": {"type": "string"}},
+            "required": ["list_id"],
+        },
+    },
+    {
+        "name": "search_items",
+        "description": (
+            "Case-insensitive search over item labels and notes of the "
+            "accessible lists."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+            },
+            "required": ["query"],
+        },
+    },
 ]
 
 TOOL_NAMES = {t["name"] for t in TOOLS}
@@ -97,6 +221,35 @@ def _tool_result(text: str, is_error: bool = False) -> dict[str, Any]:
     if is_error:
         result["isError"] = True
     return result
+
+
+def _validate(model_cls, **kwargs):
+    """Construit le schéma REST équivalent (ChecklistIn/ItemIn/ItemPatch) à
+    partir des arguments d'outil : une valeur invalide est une erreur
+    paramètre JSON-RPC (-32602), pas une défaillance d'exécution."""
+    try:
+        return model_cls(**kwargs)
+    except ValidationError as e:
+        parts = [
+            f"{''.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()
+        ]
+        raise InvalidToolParam("invalid arguments: " + "; ".join(parts)) from e
+
+
+async def _get_item(session, item_id):
+    from sqlalchemy import select
+
+    from .models import Item
+
+    # Même convention que check_item : un item absent (ou déjà supprimé)
+    # renvoie un résultat isError « item not found », pas une erreur JSON-RPC.
+    result = await session.execute(
+        select(Item).where(Item.id == item_id, Item.deleted.is_(False))
+    )
+    item = result.scalar_one_or_none()
+    if item is None:
+        raise ValueError("item not found")
+    return item
 
 
 @dataclass
@@ -477,4 +630,172 @@ async def _call_tool(principal: Principal, name: str, args: dict[str, Any]) -> s
                     else None,
                 }
             return json.dumps(out)
+        # --- spec 2026-12-02 MD-3 : les 8 outils « pleins droits » ---------
+        # Chaque outil d'écriture appelle le handler REST équivalent avec le
+        # principal et la session : mêmes guards (accessible_list/min_role,
+        # owner-only), mêmes schémas (ChecklistIn/ItemIn/ItemPatch) et mêmes
+        # effets de bord (record_change, notify_list, spawn récurrence).
+        # require_write = la garde read_only exacte des routes REST.
+        if name == "create_list":
+            await require_write(principal)
+            from .routers.lists import create_list as _rest_create_list
+            from .schemas import ChecklistIn
+
+            data = _validate(
+                ChecklistIn,
+                title=args["title"],
+                **{k: args[k] for k in ("color", "folder") if k in args},
+            )
+            out = await _rest_create_list(
+                data=data, principal=principal, session=session
+            )
+            return json.dumps(out.model_dump(mode="json"))
+        if name == "patch_list":
+            await require_write(principal)
+            from .routers.lists import rename_list as _rest_patch_list
+            from .schemas import ChecklistIn
+
+            list_id = _uuid(args["list_id"])
+            # Le titre courant comble le champ requis de ChecklistIn ; les
+            # champs absents de l'appel restent absents de model_fields_set
+            # (un patch partiel n'efface rien — sémantique du PATCH REST).
+            checklist, _ = await accessible_list(
+                list_id, principal, session, min_role=Role.editor
+            )
+            fields = {k: args[k] for k in ("title", "color", "folder") if k in args}
+            fields.setdefault("title", checklist.title)
+            data = _validate(ChecklistIn, **fields)
+            out = await _rest_patch_list(
+                list_id=list_id, data=data, principal=principal, session=session
+            )
+            return json.dumps(out.model_dump(mode="json"))
+        if name == "delete_list":
+            await require_write(principal)
+            from .routers.lists import delete_list as _rest_delete_list
+
+            list_id = _uuid(args["list_id"])
+            await _rest_delete_list(
+                list_id=list_id, principal=principal, session=session
+            )
+            return json.dumps({"deleted": str(list_id)})
+        if name == "add_item":
+            await require_write(principal)
+            from .routers.lists import add_item as _rest_add_item
+            from .schemas import ItemIn
+
+            data = _validate(
+                ItemIn,
+                label=args["label"],
+                **{
+                    k: args[k]
+                    for k in ("notes", "due_date", "recurrence", "parent_id")
+                    if k in args
+                },
+            )
+            out = await _rest_add_item(
+                list_id=_uuid(args["list_id"]),
+                data=data,
+                principal=principal,
+                session=session,
+            )
+            return json.dumps(out[0].model_dump(mode="json"))
+        if name == "update_item":
+            await require_write(principal)
+            from .routers.lists import patch_item as _rest_patch_item
+            from .schemas import ItemPatch
+
+            item = await _get_item(session, _uuid(args["item_id"]))
+            # Pas de champ `done` ici : le changement de done passe par
+            # check_item (spawn récurrence + completed_at).
+            data = _validate(
+                ItemPatch,
+                **{
+                    k: args[k]
+                    for k in (
+                        "label",
+                        "notes",
+                        "due_date",
+                        "recurrence",
+                        "parent_id",
+                        "position",
+                    )
+                    if k in args
+                },
+            )
+            out = await _rest_patch_item(
+                list_id=item.list_id,
+                item_id=item.id,
+                data=data,
+                principal=principal,
+                session=session,
+            )
+            return json.dumps([o.model_dump(mode="json") for o in out])
+        if name == "delete_item":
+            await require_write(principal)
+            from .routers.lists import delete_item as _rest_delete_item
+
+            item = await _get_item(session, _uuid(args["item_id"]))
+            await _rest_delete_item(
+                list_id=item.list_id,
+                item_id=item.id,
+                principal=principal,
+                session=session,
+            )
+            return json.dumps({"deleted": str(item.id)})
+        if name == "clear_done":
+            await require_write(principal)
+            from .routers.lists import purge_done_items
+
+            list_id = _uuid(args["list_id"])
+            await purge_done_items(
+                list_id=list_id, principal=principal, session=session
+            )
+            return json.dumps({"cleared": True})
+        if name == "search_items":
+            from sqlalchemy import or_
+
+            from .routers.sync import _accessible_list_ids
+
+            limit = 20
+            if "limit" in args:
+                try:
+                    limit = int(args["limit"])
+                except (TypeError, ValueError):
+                    raise InvalidToolParam("'limit' must be an integer")
+                limit = max(1, min(limit, 100))
+            query = args["query"]
+            list_ids = await _accessible_list_ids(principal, session)
+            if not list_ids:
+                return "[]"
+            rows = (
+                await session.execute(
+                    select(Item, Checklist)
+                    .join(Checklist, Checklist.id == Item.list_id)
+                    .where(
+                        Checklist.id.in_(list_ids),
+                        Item.deleted.is_(False),
+                        or_(
+                            Item.label.ilike(f"%{query}%"),
+                            Item.notes.ilike(f"%{query}%"),
+                        ),
+                    )
+                    .order_by(Item.position)
+                    .limit(limit)
+                )
+            ).all()
+            return json.dumps(
+                [
+                    {
+                        "list_id": str(item.list_id),
+                        "list_title": checklist.title,
+                        "item_id": str(item.id),
+                        "label": item.label,
+                        "done": item.done,
+                        "due_date": item.due_date.isoformat()
+                        if item.due_date
+                        else None,
+                    }
+                    for item, checklist in rows
+                ]
+            )
     raise ValueError(f"Unknown tool: {name}")
