@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -59,6 +60,23 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+def _outlook_static_dir() -> Path | None:
+    """Dossier statique de l'add-in Outlook (spec 2026-12-02 §1) :
+    OUTLOOK_STATIC_DIR, défaut /outlook (chemin de l'image), sinon repli sur
+    addins/outlook du repo (démo/tests), sinon None (pas de montage)."""
+    p = Path(os.environ.get("OUTLOOK_STATIC_DIR") or "/outlook")
+    if p.is_dir():
+        return p
+    p = Path(__file__).resolve().parents[2] / "addins" / "outlook"
+    return p if p.is_dir() else None
+
+
+# /outlook : page du task pane, MÊME origine que l'API (zéro CORS, spec MD-2).
+_outlook = _outlook_static_dir()
+if _outlook is not None:
+    app.mount("/outlook", StaticFiles(directory=_outlook, html=True))
 
 
 @app.exception_handler(RequestValidationError)

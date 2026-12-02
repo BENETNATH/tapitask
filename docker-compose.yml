@@ -23,7 +23,11 @@ services:
     networks: [internal]
 
   api:
-    build: ./server
+    # Contexte racine du repo (spec 2026-12-02, MD-2) : le static de l'add-in
+    # (addins/outlook) est copié dans l'image ; .dockerignore exclut le reste.
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+asyncpg://checklists:${DB_PASSWORD}@db:5432/checklists
