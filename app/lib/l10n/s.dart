@@ -248,6 +248,26 @@ class S {
     // --- récurrence / dates (libellés) ---
     "monday": "lundi",
     "sunday": "dimanche",
+    // --- clés API (spec 2026-12-02) ---
+    "apiKeys": "Clés API",
+    "createApiKey": "Créer une clé",
+    "createKeyTitle": "Créer une clé API",
+    "apiKeyName": "Nom",
+    "apiKeyNameError": "Nom requis (1–100 caractères).",
+    "readOnlyBadge": "lecture seule",
+    "readOnlySwitch": "Lecture seule (aucune écriture)",
+    "limitedTo": "Limitée à",
+    "scopeNone": "Aucune — toutes mes listes",
+    "scopeAll": "toutes mes listes",
+    "noKeys": "Aucune clé",
+    "revoke": "Révoquer",
+    "revokeBody":
+        "Elle cessera de fonctionner immédiatement. Tout agent qui l'utilise sera déconnecté.",
+    "newKey": "Nouvelle clé",
+    "shownOnce": "Affichée une seule fois — conservez cette clé maintenant.",
+    "copy": "Copier",
+    "keyCopied": "Clé copiée",
+    "done": "Terminé",
   };
 
   /// English translation (partial → complete). Adding a language = adding
@@ -478,6 +498,25 @@ class S {
     "addButton": "Add",
     "deleteAction": "Delete",
     "openAction": "Open",
+    "apiKeys": "API keys",
+    "createApiKey": "Create a key",
+    "createKeyTitle": "Create an API key",
+    "apiKeyName": "Name",
+    "apiKeyNameError": "Name required (1-100 characters).",
+    "readOnlyBadge": "read-only",
+    "readOnlySwitch": "Read-only (no writes)",
+    "limitedTo": "Limited to",
+    "scopeNone": "None - all my lists",
+    "scopeAll": "all my lists",
+    "noKeys": "No key",
+    "revoke": "Revoke",
+    "revokeBody":
+        "It stops working immediately. Any agent using it gets disconnected.",
+    "newKey": "New key",
+    "shownOnce": "Shown only once - store this key now.",
+    "copy": "Copy",
+    "keyCopied": "Key copied",
+    "done": "Done",
   };
 
   /// Apply the synced per-user language ("fr", "en"…). Unknown -> French.
@@ -716,6 +755,26 @@ class S {
   static String get exportFailed => t("exportFailed");
   static String get importFailed => t("importFailed");
 
+  // --- clés API (spec 2026-12-02) ---
+  static String get apiKeys => t("apiKeys");
+  static String get createApiKey => t("createApiKey");
+  static String get createKeyTitle => t("createKeyTitle");
+  static String get apiKeyName => t("apiKeyName");
+  static String get apiKeyNameError => t("apiKeyNameError");
+  static String get readOnlyBadge => t("readOnlyBadge");
+  static String get readOnlySwitch => t("readOnlySwitch");
+  static String get limitedTo => t("limitedTo");
+  static String get scopeNone => t("scopeNone");
+  static String get scopeAll => t("scopeAll");
+  static String get noKeys => t("noKeys");
+  static String get revoke => t("revoke");
+  static String get revokeBody => t("revokeBody");
+  static String get newKey => t("newKey");
+  static String get shownOnce => t("shownOnce");
+  static String get copy => t("copy");
+  static String get keyCopied => t("keyCopied");
+  static String get done => t("done");
+
   // --- messages paramétrés ---
   static String calendarDays(int days) => locale == "en" ? "$days days" : "$days jours";
   static String googleTasksImported(int count) => locale == "en"
@@ -735,4 +794,16 @@ class S {
       : "Impossible de confirmer l’envoi de « $task ». Vérifiez Google Tasks avant de réessayer.";
   static String loginFailed(Object e) => locale == "en" ? "Failed: $e" : "Échec : $e";
   static String shareFolderOf(String folder) => "${t("shareFolder")} « $folder »";
+
+  // --- clés API (spec 2026-12-02) : messages paramétrés ---
+  static String scopeBadge(String title) =>
+      locale == "en" ? "list: “$title”" : "liste : « $title »";
+  static String createdOn(DateTime d) {
+    final dm = "${d.day.toString().padLeft(2, "0")}/${d.month.toString().padLeft(2, "0")}/${d.year}";
+    return locale == "en" ? "created $dm" : "créée le $dm";
+  }
+  static String revokeTitle(String name) =>
+      locale == "en" ? "Revoke the key “$name”?" : "Révoquer la clé « $name » ?";
+  static String keyOf(String name) =>
+      locale == "en" ? "Key “$name”" : "Clé « $name »";
 }

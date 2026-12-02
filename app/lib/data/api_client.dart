@@ -234,6 +234,23 @@ class ApiClient {
     return jsonDecode(r.body) as List<dynamic>;
   }
 
+  // ---- Clés API (spec 2026-12-02) ----
+
+  Future<List<Map<String, dynamic>>> listApiKeys() async =>
+      (await getList("/api-keys")).cast<Map<String, dynamic>>();
+
+  /// [readOnly]/[listScope] absents du payload quand non choisis
+  /// (défauts serveur : écriture, toutes les listes).
+  Future<Map<String, dynamic>> createApiKey(String name,
+          {bool readOnly = false, String? listScope}) =>
+      post("/api-keys", {
+        "name": name,
+        if (readOnly) "read_only": true,
+        if (listScope != null) "list_scope": listScope,
+      });
+
+  Future<void> revokeApiKey(String id) => delete("/api-keys/$id");
+
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body,
       {required bool auth}) async {
     final headers = {"Content-Type": "application/json"};

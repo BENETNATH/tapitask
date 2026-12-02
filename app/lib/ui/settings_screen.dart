@@ -10,6 +10,7 @@ import "../data/windows_updater.dart";
 import "../platform/file_service.dart";
 import "../state/app_state.dart";
 import "../l10n/s.dart";
+import "api_keys_screen.dart";
 import "update_dialog.dart";
 
 /// Réglages : chaque utilisateur active uniquement ce qu'il veut.
@@ -555,6 +556,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: S.importFileHint),
               ],
             ),
+          ),
+
+          // ---- Clés API (spec 2026-12-02) ----
+          _header(S.apiKeys),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _tapRow(S.apiKeys, "", () =>
+                Navigator.push(context,
+                    MaterialPageRoute(
+                        builder: (_) => ApiKeysScreen(state: s)))),
           ),
 
           // ---- Compte ----
