@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..deps import Principal, accessible_list, get_principal, require_write
+from ..deps import Principal, accessible_list, require_jwt
 from ..models import ApiKey
 from ..schemas import ApiKeyIn, ApiKeyOut
 from ..security import new_api_key
@@ -18,12 +18,9 @@ router = APIRouter(prefix="/api-keys", tags=["api-keys"])
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_api_key(
     data: ApiKeyIn,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
-    if principal.list_scope is not None and data.list_scope != principal.list_scope:
-        # Une clé scopée ne peut pas en créer une plus large (ni non scopée).
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "API key scoped to another list")
     if data.list_scope is not None:
         # Le scope doit pointer sur une liste que le caller accède réellement
         # (404 inconnu/supprimé/non-membre) — sinon on crée une clé qui lit
@@ -51,7 +48,7 @@ async def create_api_key(
 
 @router.get("", response_model=list[ApiKeyOut])
 async def list_api_keys(
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(
@@ -75,7 +72,7 @@ async def list_api_keys(
 @router.delete("/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_api_key(
     key_id: UUID,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(

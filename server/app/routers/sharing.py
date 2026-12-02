@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import engine, get_session
-from ..deps import Principal, accessible_list, get_principal, require_write
+from ..deps import Principal, accessible_list, require_jwt
 from ..events import hub
 from ..mailer import send_email, user_wants_email
 from ..models import Invite, ListMember, Role, User, utcnow
@@ -67,7 +67,7 @@ async def _upsert_member(
 async def create_invite(
     list_id: UUID,
     data: InviteIn,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     """Share-link model (product decision, spec J6): the invite binds to the
@@ -100,7 +100,7 @@ async def create_invite(
 @router.post("/invites/{invite_id}/accept", status_code=status.HTTP_204_NO_CONTENT)
 async def accept_invite(
     invite_id: UUID,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(select(Invite).where(Invite.id == invite_id))
@@ -136,7 +136,7 @@ async def accept_invite(
 async def add_member(
     list_id: UUID,
     data: MemberIn,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     checklist, _ = await accessible_list(list_id, principal, session)
@@ -163,7 +163,7 @@ async def add_member(
 @router.get("/{list_id}/members")
 async def list_members(
     list_id: UUID,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     await accessible_list(list_id, principal, session)
@@ -184,7 +184,7 @@ async def change_member_role(
     list_id: UUID,
     user_id: UUID,
     payload: MemberRoleIn,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     checklist, _ = await accessible_list(list_id, principal, session)
@@ -217,7 +217,7 @@ async def change_member_role(
 async def remove_member(
     list_id: UUID,
     user_id: UUID,
-    principal: Principal = Depends(require_write),
+    principal: Principal = Depends(require_jwt),
     session: AsyncSession = Depends(get_session),
 ):
     checklist, _ = await accessible_list(list_id, principal, session)

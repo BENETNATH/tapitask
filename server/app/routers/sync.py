@@ -208,6 +208,10 @@ async def _apply_event(session: AsyncSession, event, principal) -> list:
     agrégée par l'appelant APRÈS la sortie du savepoint (un flush en échec
     ne doit pas déclencher de notification). Plus de paramètre partagé :
     les écritures et les notifies d'un événement échoué restent ensemble."""
+    if principal.list_scope is not None and event.kind.startswith("list."):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Scoped API key cannot manage lists"
+        )
     if event.kind == "list.create":
         return await _apply_list_create(session, event, principal)
     if event.kind == "list.delete":

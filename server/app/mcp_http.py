@@ -103,6 +103,7 @@ def _tool_result(text: str, is_error: bool = False) -> dict[str, Any]:
 class _Session:
     user_id: str
     queue: asyncio.Queue
+    api_key_id: str | None = None
 
 
 # One entry per open SSE connection (not per user): two agents on the same
@@ -113,13 +114,19 @@ _sessions: dict[str, _Session] = {}
 
 def _resolve_session(session_id: str | None, principal: Principal) -> _Session | None:
     user_id = str(principal.user_id)
+    key_id = str(principal.api_key_id) if principal.api_key_id is not None else None
+    # API-key and JWT sessions must never share reply queues, even for the
+    # same user. A second key (including one with the same scope) is distinct.
+
+    def matches(session: _Session) -> bool:
+        return session.user_id == user_id and session.api_key_id == key_id
+
     if session_id is not None:
         session = _sessions.get(session_id)
-        # Another user's session id is answered exactly like an unknown one.
-        return session if session is not None and session.user_id == user_id else None
-    # Clients written before sessionId existed: newest stream of this user.
+        return session if session is not None and matches(session) else None
+    # Legacy clients may omit sessionId; only consider matching credentials.
     for session in reversed(list(_sessions.values())):
-        if session.user_id == user_id:
+        if matches(session):
             return session
     return None
 
@@ -128,7 +135,11 @@ def _resolve_session(session_id: str | None, principal: Principal) -> _Session |
 async def sse(request: Request, principal: Principal = Depends(get_principal)):
     session_id = uuid.uuid4().hex
     q: asyncio.Queue = asyncio.Queue(maxsize=100)
-    _sessions[session_id] = _Session(user_id=str(principal.user_id), queue=q)
+    _sessions[session_id] = _Session(
+        user_id=str(principal.user_id),
+        queue=q,
+        api_key_id=str(principal.api_key_id) if principal.api_key_id is not None else None,
+    )
     endpoint = (
         f"{request.scope.get('root_path', '')}/mcp/messages?sessionId={session_id}"
     )

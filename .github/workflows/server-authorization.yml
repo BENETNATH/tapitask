@@ -1,0 +1,37 @@
+name: Server authorization regression
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-authorization.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-authorization.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      TEST_ENV: '1'
+      DATABASE_URL: 'sqlite+aiosqlite:///:memory:'
+      JWT_SECRET: 'ci-test-only-not-a-production-secret-0123456789'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - run: python -m pip install -r server/requirements.txt
+      - name: Run server regression suite (in-memory database only)
+        working-directory: server
+        run: python -m pytest -q

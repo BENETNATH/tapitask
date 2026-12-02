@@ -13,6 +13,8 @@
 
 ## Autorisation
 - Chaque requête vérifie l'accès : owner ou membre de la liste parente (`deps.accessible_list`)
+- **Frontière de privilèges** : les clés API n'héritent jamais du statut admin. Le profil, les réglages, la 2FA, l'administration, les clés API, le partage et les webhooks exigent une session JWT. Les clés scopées ne peuvent ni créer, ni modifier, ni supprimer une liste (REST ou sync), mais peuvent lire et modifier les items autorisés selon leur rôle et leur mode lecture/écriture.
+- **Isolation MCP** : le flux SSE et ses requêtes sont liés à la clé API exacte (ou à la session JWT du compte) ; le listing utilise les mêmes règles que REST.
 - **MCP** (`/mcp/*`) : chaque tool passe par `accessible_list` (lecture = accès viewer, écriture = rôle editor + refus des clés en lecture seule) — les ids fournis par l'appelant sont toujours ré-autorisés, y compris pour `check_item` (autorise la liste réelle de l'item)
 - **Sync** : un `item.upsert` / `item.delete` qui change de liste exige le rôle editor sur **les deux** listes (celle d'origine ET la cible) — impossible de déplacer un item arbitraire dans une liste que l'on contrôle
 - Rôles : `viewer` (cocher), `editor` (ajouter/supprimer), `owner` (suppression de liste, invitations, membres)

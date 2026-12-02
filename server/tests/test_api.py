@@ -776,9 +776,7 @@ async def test_hooks_secret_visibility(client):
     )
     kh = {"Authorization": f"Bearer {r.json()['key']}"}
     r = await client.get(f"/lists/{list_id}/hooks", headers=kh)
-    assert r.status_code == 200
-    entry = [h for h in r.json() if h["id"] == hook_id][0]
-    assert entry["secret"] is None
+    assert r.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -1367,19 +1365,23 @@ async def test_mcp_http_tool_failures_are_iserror_results(client):
     list_id = (
         await client.post("/lists", json={"title": "Groceries"}, headers=h)
     ).json()["id"]
-    ro_key = (
+    ro_key_data = (
         await client.post(
             "/api-keys", json={"name": "ro", "read_only": True}, headers=h
         )
-    ).json()["key"]
+    ).json()
+    ro_key = ro_key_data["key"]
     ro = {"Authorization": f"Bearer {ro_key}"}
     q = asyncio.Queue()
     mcp_http._sessions["iserr"] = mcp_http._Session(user_id=uid, queue=q)
+    mcp_http._sessions["iserr-ro"] = mcp_http._Session(
+        user_id=uid, queue=q, api_key_id=ro_key_data["id"]
+    )
     url = "/mcp/messages?sessionId=iserr"
 
     async def call(headers, req_id, name, arguments):
         await client.post(
-            url,
+            "/mcp/messages?sessionId=iserr-ro" if headers == ro else url,
             headers=headers,
             json={
                 "jsonrpc": "2.0",
@@ -1418,6 +1420,7 @@ async def test_mcp_http_tool_failures_are_iserror_results(client):
         assert reply["error"]["code"] == -32602
     finally:
         mcp_http._sessions.pop("iserr", None)
+        mcp_http._sessions.pop("iserr-ro", None)
 
 
 @pytest.mark.asyncio
@@ -1601,7 +1604,11 @@ async def test_mcp_cross_tenant_isolation(client):
         )
         assert r.status_code == 201
         kh = {"Authorization": f"Bearer {r.json()['key']}"}
-        reply = await call(kh, qa, "get_list", {"list_id": v1}, 6)
+        qk = asyncio.Queue()
+        mcp_http._sessions["key-scoped"] = mcp_http._Session(
+            user_id=await user_id("mcpatt@example.com"), queue=qk,
+            api_key_id=r.json()["id"])
+        reply = await call(kh, qk, "get_list", {"list_id": v1}, 6)
         assert "scoped" in error_of(reply)
 
         # --- clé API read-only de A (sans scope) : écriture refusée ---
@@ -1610,7 +1617,11 @@ async def test_mcp_cross_tenant_isolation(client):
         )
         assert r.status_code == 201
         kr = {"Authorization": f"Bearer {r.json()['key']}"}
-        reply = await call(kr, qa, "add_items", {"list_id": a1, "text": "nope"}, 7)
+        qr = asyncio.Queue()
+        mcp_http._sessions["key-ro"] = mcp_http._Session(
+            user_id=await user_id("mcpatt@example.com"), queue=qr,
+            api_key_id=r.json()["id"])
+        reply = await call(kr, qr, "add_items", {"list_id": a1, "text": "nope"}, 7)
         assert "Read-only" in error_of(reply)
 
         # --- contrôles positifs ---
@@ -2449,11 +2460,10 @@ async def test_scoped_key_cannot_mint_unscoped_key(client):
     k1h = {"Authorization": f"Bearer {k1}"}
     r = await client.post("/api-keys", json={"name": "wide"}, headers=k1h)
     assert r.status_code == 403, r.text
-    # same scope is still allowed
-    r = await client.post(
-        "/api-keys", json={"name": "same", "list_scope": l1}, headers=k1h
-    )
-    assert r.status_code == 201, r.text
+    # Even same-scope creation requires an interactive account session.
+    r = await client.post("/api-keys", json={"name": "same", "list_scope": l1},
+                          headers=k1h)
+    assert r.status_code == 403, r.text
 
 
 @pytest.mark.asyncio
