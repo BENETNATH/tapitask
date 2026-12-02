@@ -8,3 +8,10 @@ build/
 *.sqlite
 app/lib/data/database.g.dart
 *.log
+
+# Android release credentials
+*.jks
+*.keystore
+key.properties
+.signing-keystore.*
+.signing-properties.*

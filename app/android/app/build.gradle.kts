@@ -29,18 +29,39 @@ android {
         versionName = flutter.versionName
     }
 
-    // Release signing: uses android/key.properties when present (created by
-    // scripts/setup_tapitask.ps1), falls back to debug keys otherwise.
+    // CI restores the existing release identity under android/app.
+    // Older local setup scripts wrote android/key.properties instead.
+    // A CI release must never silently use the debug key.
+    val requireReleaseSigning = System.getenv("TAPITASK_REQUIRE_RELEASE_SIGNING") == "true"
+    val ciProperties = rootProject.file("app/key.properties")
+    val localProperties = rootProject.file("key.properties")
+    val keystorePropertiesFile = if (requireReleaseSigning || ciProperties.isFile) {
+        ciProperties
+    } else {
+        localProperties
+    }
     val keystoreProperties = Properties()
-    val keystorePropertiesFile = rootProject.file("app/key.properties")
-    if (keystorePropertiesFile.exists()) {
-        keystoreProperties.load(keystorePropertiesFile.inputStream())
+    if (requireReleaseSigning) {
+        require(ciProperties.isFile && file("tapitask-release.jks").isFile) {
+            "CI release signing is required: missing restored keystore or key.properties"
+        }
+    }
+    if (keystorePropertiesFile.isFile) {
+        keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+        require(listOf("storePassword", "keyAlias", "keyPassword").all {
+            !keystoreProperties.getProperty(it).isNullOrEmpty()
+        }) { "Incomplete Android signing properties" }
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (keystorePropertiesFile.isFile) {
             create("release") {
-                storeFile = file(keystoreProperties["storeFile"] as String)
+                // Ignore machine-specific storeFile paths on CI.
+                storeFile = if (requireReleaseSigning) {
+                    file("tapitask-release.jks")
+                } else {
+                    file(requireNotNull(keystoreProperties.getProperty("storeFile")))
+                }
                 storePassword = keystoreProperties["storePassword"] as String
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
@@ -50,7 +71,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            signingConfig = if (keystorePropertiesFile.isFile) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

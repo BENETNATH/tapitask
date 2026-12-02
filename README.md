@@ -248,21 +248,23 @@ attache au release :
 
 ### Configuration du signing Android
 
-Le keystore (`app/android/app/tapitask-release.jks`) et sa `key.properties`
-restent **hors du dépôt** (gitignored). `build.gradle.kts` les lit s'ils existent,
-sinon il signe en debug. Le CI les restaure depuis deux secrets
-GitHub Actions (jamais dans le code) :
+Réutiliser le keystore du dernier APK distribué pour conserver la compatibilité
+des mises à jour. Le CI restaure ce keystore hors du dépôt et refuse d'attacher
+un APK dont le certificat ne correspond pas à l'empreinte attendue.
 
-| Secret | Contenu |
+| Configuration GitHub Actions | Contenu |
 |---|---|
-| `TAPITASK_KEYSTORE_B64` | le `.jks` encodé en base64 (1 ligne) |
-| `TAPITASK_KEY_PROPERTIES` | le contenu de `key.properties` (tel quel) |
+| Secret `TAPITASK_KEYSTORE_B64` | le keystore existant encodé en base64 |
+| Secret `TAPITASK_KEY_PROPERTIES` | le contenu de `key.properties` (tel quel) |
+| Variable `TAPITASK_SIGNING_CERT_SHA256` | l'empreinte SHA-256 du certificat d'un APK release déjà distribué |
 
 Pour (re)configurer les secrets depuis un repo local propre :
 
 ```bash
-gh secret set TAPITASK_KEYSTORE_B64 <(base64 -w0 app/android/app/tapitask-release.jks)
-gh secret set TAPITASK_KEY_PROPERTIES app/android/app/key.properties
+gh secret set TAPITASK_KEYSTORE_B64 <(base64 -w0 /chemin/keystore-existant.jks)
+gh secret set TAPITASK_KEY_PROPERTIES < /chemin/key.properties
+bash scripts/android_ci_signing.sh fingerprint /chemin/ancien-release.apk
+# Copier l'empreinte affichée dans la variable TAPITASK_SIGNING_CERT_SHA256.
 ```
 
 Puis publie un release (tag `vX.Y.Z`) : les artefacts apparaissent sur

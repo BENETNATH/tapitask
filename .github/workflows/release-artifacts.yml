@@ -61,16 +61,29 @@ jobs:
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
 
-      - name: Restaurer le keystore de signature (secrets)
+      - name: Restore existing Android release signing identity
+        env:
+          TAPITASK_KEYSTORE_B64: ${{ secrets.TAPITASK_KEYSTORE_B64 }}
+          TAPITASK_KEY_PROPERTIES: ${{ secrets.TAPITASK_KEY_PROPERTIES }}
+          TAPITASK_SIGNING_CERT_SHA256: ${{ vars.TAPITASK_SIGNING_CERT_SHA256 }}
+        run: bash scripts/android_ci_signing.sh restore
+      - name: Configure CI Gradle memory
+        working-directory: app/android
         run: |
-          echo "${{ secrets.TAPITASK_KEYSTORE_B64 }}" | base64 -d > app/android/app/tapitask-release.jks
-          printf '%s\n' "${{ secrets.TAPITASK_KEY_PROPERTIES }}" > app/android/app/key.properties
-          chmod 600 app/android/app/tapitask-release.jks app/android/app/key.properties
-
-      - name: Build APK (release, signé)
+          sed -i 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5G -XX:MaxMetaspaceSize=1G -XX:+HeapDumpOnOutOfMemoryError/' gradle.properties
+          printf '\norg.gradle.workers.max=2\n' >> gradle.properties
+          free -h
+      - name: Build signed release APK
         working-directory: app
-        # GITHUB_REF_NAME = le tag du release (v0.3.0) → APP_VERSION sans le v.
+        # GITHUB_REF_NAME = release tag (v0.3.0) -> APP_VERSION without v.
+        env:
+          TAPITASK_REQUIRE_RELEASE_SIGNING: 'true'
         run: flutter build apk --release --dart-define=APP_VERSION=${GITHUB_REF_NAME#v}
+
+      - name: Verify release certificate
+        env:
+          TAPITASK_SIGNING_CERT_SHA256: ${{ vars.TAPITASK_SIGNING_CERT_SHA256 }}
+        run: bash scripts/android_ci_signing.sh verify app/build/app/outputs/flutter-apk/app-release.apk
 
       - name: Renommer l'APK
         working-directory: app
@@ -81,6 +94,10 @@ jobs:
         with:
           name: tapitask-${{ github.ref_name }}-android.apk
           path: app/build/app/outputs/flutter-apk/tapitask-${{ github.ref_name }}-android.apk
+
+      - name: Remove restored signing files
+        if: always()
+        run: rm -f app/android/app/tapitask-release.jks app/android/app/key.properties
 
   publish:
     needs: [windows, android]
