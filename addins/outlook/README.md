@@ -60,13 +60,20 @@ rejette les certificats self-signed.
    npm install -g @officeDev/office-addin
    office-add-in sideload --manifest addins/outlook/manifest.json
    ```
-3. Option B — Outlook classique : onglet **Développeur** (masqué par défaut —
-   à activer via PowerShell, puis redémarrer Outlook) :
-   ```powershell
-   reg add "HKCU\Software\Microsoft\Office\16.0\Outlook\Preferences" /v DeveloperMode /t REG_DWORD /d 1
-   ```
-   puis **Développeur** → **Sideload un add-in** → « Téléverser un add-in
-   Office » → choisir `manifest.json`.
+3. Option B — Outlook classique : l'onglet **Développeur d'Outlook n'a pas de
+   bouton Sideload** (celui-ci existe dans Word/Excel/PowerPoint). La voie
+   officielle est la boîte de dialogue **Compléments pour Outlook** :
+   - ouvrir `https://aka.ms/olksideload` dans le navigateur (ou depuis
+     Outlook : **Fichier → Informations → Gérer les compléments**), la boîte
+     « Compléments pour Outlook » s'ouvre dans Outlook web ;
+   - **Mes compléments** → en bas **Compléments personnalisés** →
+     **Ajouter un complément personnalisé** → **Ajouter à partir d'un
+     fichier** → choisir `manifest.json`
+     (« Ajouter à partir d'une URL » n'existe plus, toujours un fichier local).
+
+   **Délai** : l'add-in peut mettre **jusqu'à 24 h** à apparaître dans
+   l'Outlook classique (cache client) ; il apparaît bien plus vite dans
+   Outlook web. Retrait : même boîte de dialogue, `…` → **Retirer**.
 
 Puis ouvrir un mail : le bouton **Tapitask** apparaît dans le ruban ; le
 task pane ouvre sur l'écran de connexion (tes identifiants Tapitask).
