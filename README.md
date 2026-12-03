@@ -120,15 +120,6 @@ bash scripts/compose-up.sh --profile web   # après transfert de app/build/web s
 
 Détails et intégration reverse proxy : [DEPLOIEMENT-UBUNTU.md](DEPLOIEMENT-UBUNTU.md).
 
-### Outlook (add-in)
-
-Task pane pour Outlook classique (Windows) / new Outlook / web : voir/résoudre les tâches,
-glisser-déposer un mail → tâche. Zéro build : statiques servis par le serveur sur
-`https://<domaine>/outlook/` (mode « hébergé ailleurs » avec `config.js` disponible).
-
-Installation sur votre machine (manifest + sideload mode développeur) :
-[addins/outlook/README.md](addins/outlook/README.md).
-
 ## Structure du monorepo
 
 ```
@@ -139,7 +130,7 @@ Installation sur votre machine (manifest + sideload mode développeur) :
 ├── DEPLOIEMENT-UBUNTU.md   # guide de déploiement pas à pas
 ├── SECURITY.md             # modèle de menace + bonnes pratiques
 ├── docs/screenshots/       # captures d'écran de l'interface (README)
-├── server/                 # backend FastAPI (async) + 273 tests
+├── server/                 # backend FastAPI (async) + 249 tests
 │   ├── app/                # auth, listes, partage, sync, admin, clés API, MCP, import/export
 │   ├── tests/              # pytest (SQLite) : auth, sync, partage, admin, webhooks, MCP, import/export, db
 │   └── Dockerfile
@@ -147,9 +138,8 @@ Installation sur votre machine (manifest + sideload mode développeur) :
 │   ├── lib/                # UI, base locale Drift/SQLite, synchro, tray, widgets
 │   ├── android/            # natif : ListWidgetProvider, QuickAddWidgetProvider, layouts
 │   └── windows/            # runner + flyout Win32 natif (C++)
-├── addins/outlook/         # add-in task pane Outlook (vanilla JS, servi par le serveur)
 ├── specs/                  # specs de développement (contrats d'implémentation)
-├── .github/workflows/      # CI harness (gates) + release-artifacts (4 assets : 2 binaires + 2 zips)
+├── .github/workflows/      # CI harness (gates) + release-artifacts (binaires)
 └── scripts/                # compose-up.sh (wrapper de lancement), setup assisté (.ps1/.sh), init_flutter
 ```
 
@@ -221,7 +211,7 @@ le keystore Android aussi.
 ## Tests
 
 ```bash
-# Serveur — 273 tests (3 skipped sans DSN Postgres) :
+# Serveur — 249 tests (3 skipped sans DSN Postgres) :
 # auth, sync, partage, admin, webhooks HMAC, MCP, import/export, rate limiting
 cd server
 .venv/bin/python -m pytest -q

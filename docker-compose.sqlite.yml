@@ -7,11 +7,7 @@
 # Lancé par scripts/compose-up.sh quand DB_BACKEND=sqlite.
 services:
   api:
-    # Contexte racine du repo (spec 2026-12-02, MD-2) : le static de l'add-in
-    # (addins/outlook) est copié dans l'image ; .dockerignore exclut le reste.
-    build:
-      context: .
-      dockerfile: server/Dockerfile
+    build: ./server
     restart: unless-stopped
     environment:
       DATABASE_URL: sqlite+aiosqlite:////data/checklists.db

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 os.environ.setdefault("TEST_ENV", "1")
 os.environ.setdefault("JWT_SECRET", "test-0123456789abcdef0123456789abcdef")
@@ -9,13 +8,6 @@ os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 # The webhook SSRF guard blocks loopback/private/metadata hosts by default.
 # Tests that deliver to a real local listener (127.0.0.1) opt in explicitly.
 os.environ.setdefault("WEBHOOK_ALLOWED_HOSTS", "127.0.0.1")
-# Montage statique /outlook (spec 2026-12-02 §1) : l'env pointe sur le repo
-# (le défaut du code est /outlook, chemin de l'image serveur) ; conftest est
-# chargé avant les modules de test, donc avant l'import de app.main.
-os.environ.setdefault(
-    "OUTLOOK_STATIC_DIR",
-    str(Path(__file__).resolve().parents[2] / "addins" / "outlook"),
-)
 
 import pytest
 from app.db import Base, engine

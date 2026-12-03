@@ -49,10 +49,8 @@ async def test_protected_route_still_401(client):
 def test_dockerfile_ships_version_file():
     # L'image doit embarquer VERSION, sinon /version répond "unknown"
     # (le Dockerfile ne copie que app/ — un COPY manquant est silencieux).
-    # Depuis la spec 2026-12-02 (MD-2), le contexte de build est la racine
-    # du repo : le COPY est préfixé server/.
     dockerfile = REPO_ROOT / "server" / "Dockerfile"
-    assert "COPY server/VERSION ." in dockerfile.read_text(encoding="utf-8")
+    assert "COPY VERSION ." in dockerfile.read_text(encoding="utf-8")
 
 
 def test_version_read_missing_file(tmp_path):
