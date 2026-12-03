@@ -5,6 +5,7 @@ __pycache__/
 server/.venv/
 .dart_tool/
 build/
+dist/
 *.sqlite
 app/lib/data/database.g.dart
 *.log

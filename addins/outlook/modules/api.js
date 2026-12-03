@@ -2,8 +2,15 @@
 // sur 401, 401 persistant → onUnauthorized (écran login). Zéro autre cible.
 const TOKEN_KEY = 'tapitask.tokens';
 
-export function createApi({ fetchImpl = globalThis.fetch, storage = null, onUnauthorized = null } = {}) {
+export function createApi({
+  base = '',
+  fetchImpl = globalThis.fetch,
+  storage = null,
+  onUnauthorized = null,
+} = {}) {
   let tokens = load();
+  // base vide → fetch relatifs (même origine) ; base posée → URLs absolues.
+  const url = (p) => base + p;
 
   function load() {
     if (!storage) return null;
@@ -26,7 +33,7 @@ export function createApi({ fetchImpl = globalThis.fetch, storage = null, onUnau
     const headers = {};
     if (tokens?.access_token) headers.Authorization = `Bearer ${tokens.access_token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    return await fetchImpl(path, {
+    return await fetchImpl(url(path), {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -36,7 +43,7 @@ export function createApi({ fetchImpl = globalThis.fetch, storage = null, onUnau
   async function refresh() {
     if (!tokens?.refresh_token) return false;
     try {
-      const res = await fetchImpl('/auth/refresh', {
+      const res = await fetchImpl(url('/auth/refresh'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_token: tokens.refresh_token }),
@@ -71,7 +78,7 @@ export function createApi({ fetchImpl = globalThis.fetch, storage = null, onUnau
   }
 
   async function login(email, password) {
-    const res = await fetchImpl('/auth/login', {
+    const res = await fetchImpl(url('/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),

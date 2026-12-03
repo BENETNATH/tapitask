@@ -4,13 +4,17 @@ Task pane vanilla JS (ES modules, zéro build step) : voir/résoudre les tâches
 Tapitask + glisser-déposer un mail pour en créer une (`.msg` binaire sur
 Outlook **classique** Windows, `.eml` en bonus sur new Outlook/web).
 
-La page est servie par le serveur Tapitask sur `https://<domain>/outlook/`
-(même origine que l'API → zéro CORS).
+La page est servie par défaut par le serveur Tapitask sur
+`https://<domain>/outlook/` (même origine que l'API → zéro CORS), mais
+peut être hébergée sur n'importe quelle autre origine HTTPS (voir
+« Deux modes d'hébergement » ci-dessous).
 
 ## Fichiers
 
 - `index.html` — la page du task pane
 - `app.js` — câblage DOM (login, listes, drop, dialog, polling 20 s + focus)
+- `config.js` — adresse API configurable : `API_BASE` (défaut `""` = même
+  origine que la page, zéro configuration)
 - `modules/api.js` — client API : JWT en localStorage, refresh silencieux sur
   401, 401 persistant → retour écran login (spec MD-4)
 - `modules/auth.js`, `modules/tasks.js`, `modules/drop.js`, `modules/theme.js`
@@ -27,6 +31,18 @@ La page est servie par le serveur Tapitask sur `https://<domain>/outlook/`
 
 Garde-fou (spec MD-3) : la page fait **zéro appel sortant** hors de l'API
 Tapitask (office.js et parsers vendés localement).
+
+## Deux modes d'hébergement
+
+1. **Servi par le serveur tapitask (recommandé)** : rien à configurer.
+   `API_BASE` reste `""`, l'URL du manifest pointe sur
+   `https://<domaine>/outlook/` → même origine que l'API, zéro CORS.
+2. **Hébergé ailleurs** : servir le dossier sur ton HTTPS (n'importe quel
+   serveur statique), poser `API_BASE` dans `config.js`
+   (ex. `https://api.mondomaine.fr` — **sans slash final**), et ajouter
+   l'origine statique qui sert la page à `CORS_ORIGINS` du serveur tapitask.
+   Le JWT reste en localStorage de la page (pas de cookie cross-site —
+   pas d'impact).
 
 ## Installation (sur ta machine, pas sur le serveur)
 

@@ -1,5 +1,6 @@
 // Câblage du task pane (spéc 2026-12-02) : login, listes/items, drop, dialog.
 import { createApi } from './modules/api.js';
+import { API_BASE } from './config.js';
 import { makeAuth } from './modules/auth.js';
 import { loadLists, loadItems, toggleDone } from './modules/tasks.js';
 import { handleDrop, submitTask, setDropState } from './modules/drop.js';
@@ -30,6 +31,7 @@ const els = {
 };
 
 const api = createApi({
+  base: API_BASE,
   storage: window.localStorage,
   onUnauthorized: () => showLogin(),
 });

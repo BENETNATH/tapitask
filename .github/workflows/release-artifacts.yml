@@ -82,8 +82,60 @@ jobs:
           name: tapitask-${{ github.ref_name }}-android.apk
           path: app/build/app/outputs/flutter-apk/tapitask-${{ github.ref_name }}-android.apk
 
+  zips:
+    # Les 2 assets statiques (spec 2026-12-03, MD-2) :
+    #   plugin-outlook.zip — l'add-in Outlook, récupérable SANS le bundle
+    #                        serveur (install sur n'importe quelle origine HTTPS)
+    #   server-selfhost.zip — le bundle serveur minimal (remplace le clone du repo)
+    # Les jobs windows/android n'ont pas changé.
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Plugin zip (addins/outlook, sans test/ et scripts/)
+        run: |
+          mkdir -p dist
+          cd addins/outlook
+          zip -r "../../dist/tapitask-${{ github.ref_name }}-plugin-outlook.zip" . \
+            -x 'test/*' -x 'scripts/*'
+
+      - name: Server zip (bundle selfhost)
+        run: |
+          zip -r "dist/tapitask-${{ github.ref_name }}-server-selfhost.zip" \
+            server/app server/requirements.txt server/Dockerfile server/VERSION \
+            addins/outlook docker-compose.yml docker-compose.sqlite.yml .env.example \
+            scripts/compose-up.sh README-selfhost.md \
+            -x 'addins/outlook/test/*' -x 'addins/outlook/scripts/*' \
+            -x '*__pycache__/*' -x '*.pyc'
+
+      - name: Auto-vérification (arbre + contenu interdit)
+        # Échec du run si : .env (non-example), .venv, test/fixtures,
+        # key.properties, .jks ou .git/ présents dans l'un des zips.
+        run: |
+          set -eu
+          for z in dist/*-plugin-outlook.zip dist/*-server-selfhost.zip; do
+            echo "=== $z ==="
+            unzip -l "$z"
+            if unzip -Z1 "$z" | grep -E '(^|/)\.env$|(^|/)\.venv(/|$)|test/fixtures|key\.properties|\.jks$|(^|/)\.git/'; then
+              echo "ERREUR : contenu interdit dans $z" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload artifact (plugin)
+        uses: actions/upload-artifact@v7
+        with:
+          name: tapitask-${{ github.ref_name }}-plugin-outlook.zip
+          path: dist/tapitask-${{ github.ref_name }}-plugin-outlook.zip
+
+      - name: Upload artifact (server)
+        uses: actions/upload-artifact@v7
+        with:
+          name: tapitask-${{ github.ref_name }}-server-selfhost.zip
+          path: dist/tapitask-${{ github.ref_name }}-server-selfhost.zip
+
   publish:
-    needs: [windows, android]
+    needs: [windows, android, zips]
     runs-on: ubuntu-26.04
     steps:
       - name: Download artifacts

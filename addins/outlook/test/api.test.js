@@ -3,7 +3,93 @@ import assert from 'node:assert/strict';
 
 import { createApi } from '../modules/api.js';
 import { toggleDone } from '../modules/tasks.js';
+import { API_BASE } from '../config.js';
 import { makeStorage, mockFetch } from './helpers.js';
+
+test('config.js exporte API_BASE ("" = même origine)', () => {
+  assert.equal(API_BASE, '');
+});
+
+test('base vide → URLs relatives (comportement actuel)', async () => {
+  const { fn, calls } = mockFetch([
+    {
+      match: (u) => u === '/auth/login',
+      status: 200,
+      body: { access_token: 'A', refresh_token: 'R' },
+    },
+    { match: (u) => u === '/lists', status: 200, body: [] },
+  ]);
+  const api = createApi({ base: '', fetchImpl: fn });
+  await api.login('u@example.com', 'mdp');
+  await api.request('/lists');
+  assert.deepEqual(calls.map((c) => c.url), ['/auth/login', '/lists']);
+});
+
+test('base posée → URLs absolues (login + request + refresh)', async () => {
+  const BASE = 'https://api.mondomaine.fr';
+  const storage = makeStorage();
+  storage.setItem(
+    'tapitask.tokens',
+    JSON.stringify({ access_token: 'OLD', refresh_token: 'R1' })
+  );
+  const { fn, calls } = mockFetch([
+    {
+      match: (u) => u === `${BASE}/auth/login`,
+      status: 200,
+      body: { access_token: 'NEW', refresh_token: 'R2' },
+    },
+    {
+      match: (u, init) =>
+        u === `${BASE}/lists` && init.headers?.Authorization === 'Bearer NEW',
+      status: 200,
+      body: [{ id: 'L1', title: 'Travail' }],
+    },
+  ]);
+  const api = createApi({ base: BASE, fetchImpl: fn, storage });
+  const l = await api.login('u@example.com', 'mdp');
+  assert.equal(l.status, 200);
+  const r = await api.request('/lists');
+  assert.equal(r.status, 200);
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    [`${BASE}/auth/login`, `${BASE}/lists`]
+  );
+});
+
+test('base posée → refresh préfixé', async () => {
+  const BASE = 'https://api.mondomaine.fr';
+  const storage = makeStorage();
+  storage.setItem(
+    'tapitask.tokens',
+    JSON.stringify({ access_token: 'OLD', refresh_token: 'R1' })
+  );
+  const { fn, calls } = mockFetch([
+    {
+      match: (u, init) =>
+        u === `${BASE}/lists` && init.headers?.Authorization === 'Bearer OLD',
+      status: 401,
+      body: { detail: 'Expired' },
+    },
+    {
+      match: (u) => u === `${BASE}/auth/refresh`,
+      status: 200,
+      body: { access_token: 'NEW', refresh_token: 'R2' },
+    },
+    {
+      match: (u, init) =>
+        u === `${BASE}/lists` && init.headers?.Authorization === 'Bearer NEW',
+      status: 200,
+      body: [],
+    },
+  ]);
+  const api = createApi({ base: BASE, fetchImpl: fn, storage });
+  const r = await api.request('/lists');
+  assert.equal(r.status, 200);
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    [`${BASE}/lists`, `${BASE}/auth/refresh`, `${BASE}/lists`]
+  );
+});
 
 test('login → JWT stocké', async () => {
   const storage = makeStorage();
