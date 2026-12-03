@@ -47,7 +47,9 @@ Tapitask (office.js et parsers vendés localement).
 ## Installation (sur ta machine, pas sur le serveur)
 
 Prérequis : l'add-in servi par le serveur (`/outlook/` accessible en HTTPS),
-domaine remplacé dans le manifest (ci-dessous).
+domaine remplacé dans le manifest (ci-dessous). **Le certificat doit être
+trusté par Windows** (Let's Encrypt, CA d'entreprise…) : Outlook desktop
+rejette les certificats self-signed.
 
 1. Remplacer le domaine placeholder du manifest :
    dans `manifest.json`, `https://tapitask.example.com/outlook/`
@@ -58,10 +60,13 @@ domaine remplacé dans le manifest (ci-dessous).
    npm install -g @officeDev/office-addin
    office-add-in sideload --manifest addins/outlook/manifest.json
    ```
-3. Option B — Outlook classique : onglet **Développeur** (à activer dans
-   Fichier → Compte → Paramètres complémentaires du ruban) →
-   **Installer un add-in Office** → « Installer un add-in à partir d'un
-   fichier » → choisir `manifest.json`.
+3. Option B — Outlook classique : onglet **Développeur** (masqué par défaut —
+   à activer via PowerShell, puis redémarrer Outlook) :
+   ```powershell
+   reg add "HKCU\Software\Microsoft\Office\16.0\Outlook\Preferences" /v DeveloperMode /t REG_DWORD /d 1
+   ```
+   puis **Développeur** → **Sideload un add-in** → « Téléverser un add-in
+   Office » → choisir `manifest.json`.
 
 Puis ouvrir un mail : le bouton **Tapitask** apparaît dans le ruban ; le
 task pane ouvre sur l'écran de connexion (tes identifiants Tapitask).
