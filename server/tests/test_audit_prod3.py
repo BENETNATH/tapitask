@@ -13,6 +13,7 @@ import uuid
 import pytest
 from app.config import settings
 from app.main import app
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
 
@@ -525,13 +526,13 @@ async def test_rate_limiter_redis_down_falls_back_to_memory():
             raise ConnectionError("redis down")
 
     rl = RateLimiter(5)
-    rl.redis = Boom()
+    setattr(rl, "redis", Boom())  # attr typé Redis | None | bool (MD-1)
     await rl.check("x")  # ne lève pas
     assert "x" in rl.hits, "fallback mémoire pour l'appel courant"
     # le fallback mémoire applique la même limite
     for _ in range(4):
         await rl.check("x")
-    with pytest.raises(Exception) as e:
+    with pytest.raises(HTTPException) as e:
         await rl.check("x")
     assert "429" in str(e.value.status_code)
 

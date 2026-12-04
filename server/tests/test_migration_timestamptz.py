@@ -33,6 +33,7 @@ def test_timestamptz_decision(data_type, expected):
     if expected is None:
         assert sql is None
     else:
+        assert sql is not None
         assert "TIMESTAMPTZ" in sql
         assert "AT TIME ZONE 'UTC'" in sql
 
@@ -61,6 +62,7 @@ async def test_ensure_columns_sqlite_noop():
         row = (
             await s.execute(select(Item.due_date).where(Item.list_id == lid))
         ).first()
+    assert row is not None
     assert row[0] is not None, "due_date conservée (UTC) après le one-shot no-op"
 
     def col_type(sync_conn):

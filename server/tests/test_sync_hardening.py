@@ -256,6 +256,7 @@ async def test_sync_spawn_race_savepoint_absorbs_integrity_error(client, monkeyp
             return await real_execute(stmt, *a, **k)
 
         monkeypatch.setattr(session, "execute", blind_precheck)
+        assert source.created_by is not None
         pending = []
         assert (
             await _spawn_next(

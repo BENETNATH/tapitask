@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict, deque
+from typing import TYPE_CHECKING, ClassVar
 from uuid import UUID
+
+if TYPE_CHECKING:
+    from redis.asyncio import Redis
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -37,7 +41,7 @@ class RateLimiter:
     """In-memory limiter, or Redis-backed (fixed window) when REDIS_URL is set,
     which makes it effective across multiple uvicorn workers."""
 
-    _redis = None
+    _redis: ClassVar["Redis | None | bool"] = None
 
     def __init__(self, max_requests: int, window_seconds: int = 60):
         self.max_requests = max_requests
@@ -55,7 +59,9 @@ class RateLimiter:
         self.redis = RateLimiter._redis
 
     async def check(self, key: str) -> None:
-        if self.redis:
+        # MD-1 : bool (False = échec d'init, True = artefact de test) → chemin
+        # mémoire directement ; seul un vrai client Redis passe par Redis.
+        if self.redis and not isinstance(self.redis, bool):
             try:
                 bucket = f"rl:{key}:{int(time.time() // self.window)}"
                 count = await self.redis.incr(bucket)

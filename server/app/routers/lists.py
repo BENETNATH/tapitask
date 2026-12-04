@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime
+from typing import cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -314,7 +315,7 @@ async def add_items_bulk(
         )
     )
     # coalesce garantit non-None (`or -1` traitait 0 comme absent)
-    position = max_pos.scalar() + 1
+    position = cast("int", max_pos.scalar()) + 1
     lines = [line.strip() for line in data.text.splitlines() if line.strip()]
     if not lines:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "No non-empty lines")
@@ -506,7 +507,13 @@ async def rename_list(
     )
     # 2.3 (prod3) : le rôle réel (owner pour le propriétaire, pas "member"
     # en dur) et le folder (omis avant le fix).
-    role = "owner" if checklist.owner_id == principal.user_id else member.role.value
+    if checklist.owner_id == principal.user_id:
+        role = "owner"
+    else:
+        # MD-7 : principal ≠ owner ⇒ accessible_list() a déjà vérifié
+        # l'appartenance avec un rôle (member non-None).
+        assert member is not None
+        role = member.role.value
     return ChecklistOut(
         id=checklist.id,
         owner_id=checklist.owner_id,
@@ -540,7 +547,7 @@ async def _add_single(
         notes=notes,
         assignee_id=assignee_id,
         # coalesce garantit non-None (`or -1` traitait 0 comme absent)
-        position=max_pos.scalar() + 1,
+        position=cast("int", max_pos.scalar()) + 1,
         created_by=user_id,
         parent_id=parent_id,
         recurrence=recurrence,

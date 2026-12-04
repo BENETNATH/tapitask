@@ -457,6 +457,8 @@ def test_mcp_server_warns_on_group_readable_key_file(monkeypatch, tmp_path):
     f.write_text("chk_x\n")
     os.chmod(f, 0o644)
     monkeypatch.setattr(mcp_server, "KEY_FILE", str(f))
-    assert "chmod 600" in mcp_server._key_file_warning()
+    w = mcp_server._key_file_warning()
+    assert w is not None
+    assert "chmod 600" in w
     os.chmod(f, 0o600)
     assert mcp_server._key_file_warning() is None

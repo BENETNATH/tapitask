@@ -157,7 +157,7 @@ async def test_m2_rename_lww_and_audit(client, monkeypatch):
         cl.updated_at = utcnow() + timedelta(seconds=2)
         await s.commit()
 
-    def _audit_count() -> int:
+    async def _audit_count() -> int:
         async def _q() -> int:
             async with SessionLocal() as s:
                 r = await s.execute(
@@ -168,7 +168,7 @@ async def test_m2_rename_lww_and_audit(client, monkeypatch):
                 )
                 return len(r.scalars().all())
 
-        return _q()
+        return await _q()
 
     before = await _audit_count()
 

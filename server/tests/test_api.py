@@ -651,6 +651,7 @@ async def test_recurrence_spawn_race_backstop(client, monkeypatch):
             return await real_execute(stmt, *a, **k)
 
         monkeypatch.setattr(session, "execute", blind_precheck)
+        assert source.created_by is not None
         assert await _spawn_next(session, source, source.created_by) is None
         assert source.label == "Course"  # reloaded after rollback, not expired
         monkeypatch.undo()
@@ -1693,6 +1694,7 @@ async def test_migration_adds_columns_on_v1_schema():
                 text("SELECT is_admin, is_active FROM mig_users_v1")
             )
             row = result.first()
+        assert row is not None
         assert row[0] in (False, 0) and row[1] in (True, 1)
     finally:
         async with engine.begin() as conn:

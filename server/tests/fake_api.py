@@ -12,6 +12,7 @@ import json
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 
 class FakeApi:
@@ -96,7 +97,7 @@ class FakeApi:
         api = self
 
         class H(BaseHTTPRequestHandler):
-            def log_message(self, *a):  # silence
+            def log_message(self, format: str, *args: Any) -> None:  # silence
                 pass
 
             def _send(self, status, body=None, headers=None):
@@ -109,7 +110,7 @@ class FakeApi:
                 self.end_headers()
                 self.wfile.write(raw)
 
-            def _body(self):
+            def _body(self) -> dict[str, Any]:
                 n = int(self.headers.get("Content-Length") or 0)
                 return json.loads(self.rfile.read(n)) if n else {}
 
@@ -120,6 +121,7 @@ class FakeApi:
                 api.requests.append((method, path, kind or "anon"))
 
                 if method == "POST" and path == "/auth/login":
+                    assert body is not None
                     api.login_bodies.append(body)
                     if api.redirect_login:
                         return self._send(
@@ -192,6 +194,7 @@ class FakeApi:
                     )
 
                 if method == "POST" and path == "/api-keys":
+                    assert body is not None
                     if kind == "key" and key["read_only"]:
                         return self._send(403, {"detail": "Read-only credentials"})
                     scope = body.get("list_scope")

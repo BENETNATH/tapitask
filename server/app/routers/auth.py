@@ -152,12 +152,11 @@ async def register(
         # the response looks identical to a fresh register on the wire but
         # grants nothing — the caller does not own this account.
         if settings.SMTP_ENABLED:
-            existing.email_token = new_email_token()
+            token = new_email_token()
+            existing.email_token = token
             existing.email_token_created_at = utcnow()
             await session.commit()
-            _spawn_auth_email(
-                _send_verification_email(existing.email, existing.email_token)
-            )
+            _spawn_auth_email(_send_verification_email(existing.email, token))
             raise HTTPException(status.HTTP_202_ACCEPTED, _REGISTER_UNIFORM_MESSAGE)
         return TokenOut(
             access_token=create_access_token(uuid4()),
@@ -165,8 +164,9 @@ async def register(
         )
     user = User(email=email, password_hash=hash_password(data.password))
     if settings.SMTP_ENABLED:
+        token = new_email_token()
         user.is_email_verified = False
-        user.email_token = new_email_token()
+        user.email_token = token
         user.email_token_created_at = utcnow()
     session.add(user)
     try:
@@ -180,7 +180,7 @@ async def register(
             refresh_token=create_refresh_token(uuid4()),
         )
     if settings.SMTP_ENABLED:
-        _spawn_auth_email(_send_verification_email(user.email, user.email_token))
+        _spawn_auth_email(_send_verification_email(user.email, token))
         raise HTTPException(status.HTTP_202_ACCEPTED, _REGISTER_UNIFORM_MESSAGE)
     return await _issue_tokens(session, user)
 
@@ -250,7 +250,10 @@ async def refresh(data: RefreshIn, session: AsyncSession = Depends(get_session))
         )
         .values(revoked=True)
     )
-    if claimed.rowcount == 0:
+    # `session.execute(update(...))` retourne un `CursorResult` à l'exécution
+    # (qui possède `rowcount`) ; les stubs SQLAlchemy élargissent le type de
+    # retour en `Result` (pattern documenté SQLAlchemy 2.0).
+    if claimed.rowcount == 0:  # ty: ignore[missing-attribute]
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid refresh token")
     await session.commit()
     return await _issue_tokens(session, user)
@@ -371,12 +374,11 @@ async def resend_verification(
     # se renvoyer le code (vers l'email en attente).
     if user is None or (user.is_email_verified and user.pending_email is None):
         return None
-    user.email_token = new_email_token()
+    token = new_email_token()
+    user.email_token = token
     user.email_token_created_at = utcnow()
     await session.commit()
-    _spawn_auth_email(
-        _send_verification_email(user.pending_email or user.email, user.email_token)
-    )
+    _spawn_auth_email(_send_verification_email(user.pending_email or user.email, token))
     return None
 
 
@@ -414,10 +416,11 @@ async def change_email(
             "Vérification email indisponible (SMTP non configuré)",
         )
     user.pending_email = new_email
-    user.email_token = new_email_token()
+    token = new_email_token()
+    user.email_token = token
     user.email_token_created_at = utcnow()
     await session.commit()
-    _spawn_auth_email(_send_change_email(new_email, user.email_token))
+    _spawn_auth_email(_send_change_email(new_email, token))
     return None
 
 

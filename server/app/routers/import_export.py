@@ -112,6 +112,9 @@ def _parse_due(value: Any) -> datetime | None:
 
 def _item_payload(item: Item) -> dict[str, Any]:
     """Tous les champs réels de Item (1:1 modèle — spec F2)."""
+    due = _utc(item.due_date)
+    created = _utc(item.created_at)
+    updated = _utc(item.updated_at)
     return {
         "id": str(item.id),
         "list_id": str(item.list_id),
@@ -122,21 +125,15 @@ def _item_payload(item: Item) -> dict[str, Any]:
         "done": item.done,
         "position": item.position,
         "recurrence": item.recurrence,
-        "due_date": _utc(item.due_date).isoformat()
-        if item.due_date is not None
-        else None,
+        "due_date": due.isoformat() if due is not None else None,
         "recurrence_source_id": (
             str(item.recurrence_source_id)
             if item.recurrence_source_id is not None
             else None
         ),
         "created_by": str(item.created_by) if item.created_by is not None else None,
-        "created_at": _utc(item.created_at).isoformat()
-        if item.created_at is not None
-        else None,
-        "updated_at": _utc(item.updated_at).isoformat()
-        if item.updated_at is not None
-        else None,
+        "created_at": created.isoformat() if created is not None else None,
+        "updated_at": updated.isoformat() if updated is not None else None,
         "deleted": item.deleted,
     }
 
@@ -265,7 +262,8 @@ def _due_suffix(due: datetime | None) -> str:
     """Convention D-5 : ` (échéance YYYY-MM-DD)` — date UTC."""
     if due is None:
         return ""
-    return f" (échéance {_utc(due).date().isoformat()})"
+    u = _utc(due)
+    return "" if u is None else f" (échéance {u.date().isoformat()})"
 
 
 def _md_for_list(title: str, items: list[Item]) -> str:
