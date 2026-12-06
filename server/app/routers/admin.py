@@ -3,13 +3,13 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
 from ..deps import Principal, require_admin
-from ..models import ChangeLog, RefreshToken, User
+from ..models import ApiKey, ChangeLog, RefreshToken, User
 from ..schemas import (
     AdminUserCreateIn,
     AdminUserOut,
@@ -120,6 +120,12 @@ async def patch_user(
         # ne doit plus pouvoir survivre au changement de mot de passe.
         await session.execute(
             delete(RefreshToken).where(RefreshToken.user_id == user.id)
+        )
+        # MD-3 (lot1) : idem pour les clés d'API du compte — la personne
+        # recrée ses clés. Les autres champs (is_active, is_admin) ne
+        # révoquent rien.
+        await session.execute(
+            update(ApiKey).where(ApiKey.user_id == user.id).values(revoked=True)
         )
     await session.commit()
     return AdminUserOut(

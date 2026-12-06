@@ -165,7 +165,9 @@ async def get_principal(
 
 
 async def require_admin(principal: Principal = Depends(get_principal)) -> Principal:
-    if not principal.is_admin:
+    # MD-1 (lot1) : une clé d'API n'accède jamais aux routes d'administration,
+    # quel que soit le rôle du compte — l'administration passe par une session.
+    if principal.via != "jwt" or not principal.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin only")
     return principal
 

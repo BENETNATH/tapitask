@@ -297,6 +297,16 @@ async def _apply_list_create(session: AsyncSession, event, principal) -> list:
     notify à la branche « liste déjà connue »."""
     result = await session.execute(select(Checklist).where(Checklist.id == event.id))
     existing = result.scalar_one_or_none()
+    if principal.list_scope is not None and (
+        existing is None or existing.id != principal.list_scope
+    ):
+        # MD-2 (lot1, revue) : une clé limitée à une liste ne crée AUCUNE
+        # liste — même règle et même message que POST /lists. La garde est
+        # APRÈS la lecture : si la liste existe déjà et C'EST la liste
+        # scopée, c'est une mise à jour de ses métadonnées (autorisée,
+        # comme list.rename) ; un identifiant inconnu (création) ou une
+        # autre liste du compte (hors portée) est refusé.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "API key scoped to another list")
     if existing is not None:
         # Ownership: a list id is known to every member (it travels through
         # /sync). A member — viewer or even editor — must NEVER be able to
