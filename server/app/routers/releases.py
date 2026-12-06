@@ -49,8 +49,11 @@ def _packages() -> dict[tuple[int, int, int], dict[str, str]]:
         m = _PACKAGE_RE.fullmatch(p.name)
         if m is None:
             continue
-        version = tuple(int(part) for part in m["version"].split("."))
-        found.setdefault(version, {})[m["platform"]] = p.name
+        version_parts = m["version"].split(".")
+        version = (int(version_parts[0]), int(version_parts[1]), int(version_parts[2]))
+        if version not in found:
+            found[version] = {}
+        found[version][m["platform"]] = p.name
     return found
 
 

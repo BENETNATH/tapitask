@@ -159,6 +159,45 @@ bougé.
   à résoudre contre l'adresse du serveur, `notes` brute, `null` possible sur
   `windows_url`/`android_url`.
 
+## Correction ty (revue post-commit, 2026-12-06)
+
+**Diagnostic.** `~/.local/bin/ty check` (racine) remontait exactement 1
+diagnostic sur `server/app/routers/releases.py:53` :
+`found.setdefault(version, {})[m["platform"]] = p.name` —
+`error[no-matching-overload]`, ambiguïté des overloads de
+`MutableMapping.setdefault` quand le défaut est le littéral `{}` (ty liste
+les deux overloads et ne tranche pas le type).
+
+**Cause et correction.** Cause propre : surcharge non résolue par le
+type-checker, pas un bug runtime. Deux corrections mécaniques dans
+`_packages()`, sans changer signature, docstring ni tests :
+
+1. `setdefault` → insertion explicite (`if version not in found:
+   found[version] = {}` puis affectation de la clé plateforme).
+2. Le tuple de version est construit explicitement à trois éléments
+   (`version = (int(parts[0]), int(parts[1]), int(parts[2]))` sur le
+   `split(".")`) : la variante 1 seule laissait ty 2 diagnostics
+   (`invalid-assignment` / `invalid-argument-type`) car le générateur
+   `tuple(int(part) for ...)` est typé `tuple[int, ...]` et ty ignore que
+   le regex garantit exactement 3 composants. La regex `fullmatch`
+   continue de garantir le format — comportement runtime strictement
+   identique (même valeur, même « premier vu gagne par plateforme »).
+
+**Verdicts des gates (tous exécutés après correction).**
+
+1. `~/.local/bin/ty check` (racine) → **« All checks passed! »** (0
+   diagnostic).
+2. `cd server && env -u PYTHONPATH -u VIRTUAL_ENV -u REDIS_URL
+   ../.venv/bin/python -m pytest -q` → **314 passed, 3 skipped** (baseline
+   lot C inchangée ; un seul pytest, au premier plan).
+3. `ruff check . && ruff format --check .` → **« Ruff: No issues found »** +
+   **« 67 files already formatted »**.
+4. `git status --short` → `M server/app/routers/releases.py` + ce rapport ;
+   untracked préexistants intacts (`app/mockups/`, les 4 specs datées).
+
+Aucun commit ni push (harness) ; aucune autre touche au lot C ni aux
+untracked hors lot.
+
 ## Secrets
 
 Aucun secret dans le code, les tests ou ce rapport (montages de test avec
