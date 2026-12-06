@@ -288,3 +288,25 @@ Interpolation de `docker-compose.prod.yml` validée au docker compose réel
 Reste à valider au premier run réel (release published) : poussée GHCR
 effective des étiquettes et utilisateur non root du conteneur
 (`docker inspect User=api`).
+
+## Premier run réel — pré-release v0.6.2 (2026-12-06)
+
+`scripts/release.sh 0.6.2` lancé avec `--prerelease` injecté (shim `gh` — le
+script n'a pas d'option prerelease ; amélioration possible). Résultat :
+pré-release <https://github.com/BENETNATH/tapitask/releases/tag/v0.6.2>
+(tag `v0.6.2` → `d2bc424`, `server/VERSION` = 0.6.2).
+
+- **Web image** : poussée `0.6.2` + `latest` (digest `sha256:c231e69b…`) —
+  paquet GHCR **public** (`docker manifest inspect` anonyme OK : le
+  `docker compose pull` du serveur n'exige aucun login GHCR).
+- **Server image** : premier push échoué « error from registry: denied » au
+  stage MANIFESTE (layers pourtant poussés, login GHCR OK, mécanisme
+  identique au web qui passe) → glitch transitoire du registre ;
+  `gh run rerun <id> --failed` → **succès**, poussée `0.6.2` + `latest`
+  (digest `sha256:74b058da…`). Leçon : devant un « denied » sur un premier
+  push, relancer le job avant de toucher aux permissions du repo.
+- Image serveur pullée et inspectée localement : `User = api`
+  (non-root, Dockerfile ligne 21) — vérifié sur l'image POUSSÉE, pas sur
+  le Dockerfile seul.
+- **Release artifacts** : job android échoué à « Build APK (release, signé) »
+  — diagnostic en cours (reproduction locale + log CI), hors périmètre lot A.
