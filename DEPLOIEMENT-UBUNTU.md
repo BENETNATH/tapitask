@@ -12,6 +12,62 @@ Le guide détaillé ci-dessous explique ce que font les scripts, pour le dépann
 
 Il couvre : transfert du projet sur le serveur, mise en ligne de l'API (Docker + HTTPS), build des clients (Windows, Android, webapp), et le serveur MCP pour les agents.
 
+## Déploiement par images (production, recommandé)
+
+Aucune compilation, aucun transfert de projet : `docker-compose.prod.yml` récupère les images
+buildées, smoke-testées et publiées par GitHub à chaque release —
+`ghcr.io/benetnath/tapitask-server` et `ghcr.io/benetnath/tapitask-web`, étiquetées
+`X.Y.Z` + `latest`. Les paquets sont **publics** : aucun login registre requis.
+(Les pré-releases publiées déplacent aussi l'étiquette `latest`.)
+
+### Premier déploiement
+
+Sur le serveur, dans le dossier cible :
+
+```bash
+curl -O https://raw.githubusercontent.com/BENETNATH/tapitask/main/docker-compose.prod.yml
+curl -O https://raw.githubusercontent.com/BENETNATH/tapitask/main/.env.example
+cp .env.example .env
+nano .env    # au minimum : JWT_SECRET (openssl rand -hex 32), DB_PASSWORD ;
+             # optionnel : TAPITASK_VERSION=0.6.2 (version épinglée ; vide = latest)
+docker compose -f docker-compose.prod.yml --profile pg --profile web up -d
+curl http://localhost:8000/version    # → {"version":"0.6.2"}
+```
+
+La webapp (profil `web`) est servie par sa propre image (fichiers embarqués) :
+aucun transfert de `app/build/web` nécessaire. Reverse proxy externe : voir plus bas.
+
+### Mise à jour
+
+Renseigner `TAPITASK_VERSION` dans `.env` (version épinglée) ou laisser vide (`latest`), puis :
+
+```bash
+docker compose -f docker-compose.prod.yml --profile pg --profile web pull
+docker compose -f docker-compose.prod.yml --profile pg --profile web up -d
+```
+
+### Migration depuis un stack buildé (données existantes)
+
+Lancer le nouveau stack **depuis le même dossier** que l'ancien (même nom de projet
+compose → même volume `pgdata`, les données sont conservées), avec le **même
+`DB_PASSWORD`** : un volume déjà initialisé n'est pas reconfiguré par le `.env`.
+
+### Mises à jour des clients — `RELEASES_DIR` (optionnel)
+
+`RELEASES_DIR` dans `.env` = dossier hôte où le serveur expose les **paquets de
+l'application cliente** (`tapitask-vX.Y.Z-windows-x64.zip`, `tapitask-vX.Y.Z-android.apk`,
+`X.Y.Z-notes.txt` optionnel), monté en lecture seule dans le conteneur api. Les apps
+installées vérifient au démarrage : ton serveur si les paquets y sont, sinon **repli
+automatique sur les releases GitHub**.
+
+Laisser vide si tu ne veux rien gérer — les mises à jour passent par GitHub. Pour alimenter :
+
+```bash
+mkdir -p /srv/tapitask/releases
+gh release download v0.6.2 --pattern "tapitask-v0.6.2-*" --dir /srv/tapitask/releases
+# puis RELEASES_DIR=/srv/tapitask/releases dans .env et redémarrer l'api
+```
+
 ## Ports & reverse proxy externe (par défaut)
 
 Par défaut, **l'API est exposée sur `API_PORT` (8000), en écoute loopback** (`API_BIND=127.0.0.1`) pour ton propre reverse proxy (TLS chez toi) :
@@ -57,7 +113,11 @@ rsync -av --exclude '.venv' --exclude '__pycache__' --exclude 'build' \
 
 (ou `scp -r tapitask utilisateur@ton-serveur:/opt/tapitask`)
 
-## 2. Serveur : Docker + l'API
+## 2. Serveur : Docker + l'API (mode build)
+
+> Mode **production par images** (recommandé, zéro compilation) : voir la section
+> « Déploiement par images » au début de ce document. Ci-dessous, le mode build
+> depuis les sources (transfert du projet, compilation sur le serveur).
 
 ```bash
 sudo apt update && sudo apt install -y docker.io docker-compose-v2
@@ -110,6 +170,12 @@ JWT_SECRET=test .venv/bin/python -m pytest -q   # 249 tests (3 skipped sans DSN 
 ```
 
 ## 4. Build des clients (sur ta machine de dev, pas le serveur)
+
+> Inutile pour un usage simple : chaque GitHub Release fournit des binaires
+> pré-buildés `tapitask-<tag>-windows-x64.zip` et `tapitask-<tag>-android.apk` signé,
+> et l'app se propose elle-même ses mises à jour au démarrage (voir « Mises à jour des
+> clients — `RELEASES_DIR` » plus haut). Le build depuis les sources reste possible
+> pour qui veut personnaliser ou contribuer.
 
 Prérequis : Flutter SDK ≥ 3.4 (`snap install flutter --classic` ou [flutter.dev](https://flutter.dev)). Pour Windows : Visual Studio Build Tools (C++). Pour Android : Android Studio.
 

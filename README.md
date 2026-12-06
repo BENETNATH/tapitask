@@ -56,6 +56,26 @@ Client Windows (icône systray + volet rapide), Android (widgets d'écran d'accu
 
 ## Démarrage rapide — serveur (Ubuntu)
 
+### Production : par images (recommandé)
+
+Aucune compilation, aucun transfert de projet : `docker-compose.prod.yml` récupère les
+images buildées et testées par GitHub (`ghcr.io/benetnath/tapitask-server` / `-web`,
+publiées à chaque release, paquets publics).
+
+```bash
+curl -O https://raw.githubusercontent.com/BENETNATH/tapitask/main/docker-compose.prod.yml
+curl -O https://raw.githubusercontent.com/BENETNATH/tapitask/main/.env.example
+cp .env.example .env    # au minimum : JWT_SECRET (openssl rand -hex 32) + DB_PASSWORD
+docker compose -f docker-compose.prod.yml --profile pg --profile web up -d
+curl http://localhost:8000/version    # → {"version":"0.6.2"}
+```
+
+Mise à jour : `TAPITASK_VERSION` dans `.env` (version épinglée ; vide → `latest`), puis
+`docker compose -f docker-compose.prod.yml --profile pg --profile web pull` et `up -d`.
+Runbook complet (migration, webapp, clients) : [DEPLOIEMENT-UBUNTU.md](DEPLOIEMENT-UBUNTU.md).
+
+### Depuis les sources (développement)
+
 ```bash
 git clone <votre-repo> tapitask && cd tapitask
 cp .env.example .env
@@ -71,9 +91,15 @@ Docs API : `http://VOTRE_DOMAINE/docs` (Swagger) — spec : `/openapi.json`.
 
 ### Configuration (`.env`)
 
-Copiez `.env.example` (documenté) : mots de passe DB, secret JWT, compte admin créé au démarrage, ports (`API_PORT`, `WEB_PORT`), `CORS_ORIGINS`, SMTP (emails d'invitation et de partage), `REDIS_URL` optionnel (rate limiting multi-workers).
+Copiez `.env.example` (documenté) : mots de passe DB, secret JWT, compte admin créé au démarrage, ports (`API_PORT`, `WEB_PORT`), `CORS_ORIGINS`, SMTP (emails d'invitation et de partage), `REDIS_URL` optionnel (rate limiting multi-workers). En mode images, optionnellement `TAPITASK_VERSION` (épingle la version d'images déployée) et `RELEASES_DIR` (dossier où le serveur expose les paquets des clients — vide → les apps se mettent à jour depuis les releases GitHub).
 
 ## Démarrage rapide — clients
+
+Chaque GitHub Release fournit des binaires **pré-buildés** : `tapitask-<tag>-windows-x64.zip`
+et `tapitask-<tag>-android.apk` signé — aucune installation Flutter nécessaire. L'app
+installée se propose ensuite elle-même les mises à jour au démarrage (depuis ton serveur
+si `RELEASES_DIR` est renseigné, sinon depuis les releases GitHub). Le build depuis les
+sources reste possible (instructions ci-dessous).
 
 ### Windows (exe)
 
@@ -124,6 +150,7 @@ Détails et intégration reverse proxy : [DEPLOIEMENT-UBUNTU.md](DEPLOIEMENT-UBU
 
 ```
 ├── docker-compose.yml      # db (Postgres, profil `pg`) + api + web (webapp) + caddy (optionnel)
+├── docker-compose.prod.yml # production : images GHCR publiées (zéro build), mêmes profils
 ├── docker-compose.sqlite.yml # mode SQLite : api seul, fichier de base sur le volume `data`
 ├── .env.example            # configuration documentée
 ├── Caddyfile               # TLS intégré (optionnel)
@@ -139,8 +166,8 @@ Détails et intégration reverse proxy : [DEPLOIEMENT-UBUNTU.md](DEPLOIEMENT-UBU
 │   ├── android/            # natif : ListWidgetProvider, QuickAddWidgetProvider, layouts
 │   └── windows/            # runner + flyout Win32 natif (C++)
 ├── specs/                  # specs de développement (contrats d'implémentation)
-├── .github/workflows/      # CI harness (gates) + release-artifacts (binaires)
-└── scripts/                # compose-up.sh (wrapper de lancement), setup assisté (.ps1/.sh), init_flutter
+├── .github/workflows/      # CI harness (gates) + images serveur/web (GHCR) + release-artifacts (binaires)
+└── scripts/                # compose-up.sh (wrapper de lancement), release.sh (publication), setup assisté (.ps1/.sh), init_flutter
 ```
 
 ## Modèle de synchronisation
@@ -234,6 +261,17 @@ flutter test
 À chaque push sur `main` : vérification des commits (convention, pas d'attribution IA),
 tests des gates du repo et scan des avis de sécurité web. Le commit lui-même est
 gatemé localement (review gate + pre-commit).
+
+### Images serveur & webapp — `server-image.yml` / `web-image.yml`
+
+À chaque release publiée : build, smoke test (le serveur démarre et son `GET /version`
+correspond au tag ; la webapp sert `sqlite3.wasm` en `application/wasm`), puis poussée
+vers `ghcr.io/benetnath/tapitask-server` / `-web` avec les étiquettes `X.Y.Z` et `latest`.
+Les paquets sont **publics** : le déploiement n'exige aucun login registre.
+`workflow_dispatch` permet de tester les builds sur `main` sans rien pousser.
+
+La publication se fait via `scripts/release.sh X.Y.Z` : bump de `server/VERSION`,
+review gate, commit, tag annoté, GitHub Release, puis attente des trois workflows.
 
 ### Binaires — `release-artifacts.yml`
 
