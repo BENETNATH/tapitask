@@ -1,7 +1,12 @@
 import "dart:async";
 
 import "package:flutter/foundation.dart"
-    show defaultTargetPlatform, kIsWeb, TargetPlatform, visibleForTesting;
+    show
+        defaultTargetPlatform,
+        debugPrint,
+        kIsWeb,
+        TargetPlatform,
+        visibleForTesting;
 import "package:http/http.dart" as http;
 import "package:material_ui/material_ui.dart";
 import "package:cupertino_ui/cupertino_ui.dart";
@@ -9,11 +14,15 @@ import "package:flutter_localizations/flutter_localizations.dart"
     hide GlobalMaterialLocalizations, GlobalCupertinoLocalizations;
 
 import "data/android_updater.dart";
+import "data/app_version.dart";
+import "data/update_manager.dart";
 import "data/update_service.dart";
 import "data/windows_updater.dart";
 import "platform/tray_controller_web.dart"
     if (dart.library.io) "platform/tray_controller.dart";
+import "state/update_controller.dart";
 import "ui/update_dialog.dart";
+import "ui/update_flow.dart";
 import "l10n/s.dart";
 import "state/app_state.dart";
 import "ui/calendar_screen.dart";
@@ -43,16 +52,148 @@ final appRoutes = <String, WidgetBuilder>{
 
 /// Bannière persistante (audit lot T) : visible sur tous les écrans tant que
 /// l'URL serveur est en http:// (connexion non chiffrée).
-Widget appShell({required String serverUrl, required Widget child}) {
-  if (!serverUrl.startsWith("http://")) return child;
-  return Column(children: [
-    // C2.2 : Material + SafeArea(top) — la bannière ne passe plus sous la
-    // barre de statut Android.
-    const Material(
-        color: Colors.transparent,
-        child: SafeArea(top: true, child: _InsecureServerBanner())),
-    Expanded(child: child),
-  ]);
+/// Spec 2026-12-06 §7-§8 : même emplacement pour le panneau de progression
+/// (état 2) et le repère « Mise à jour prête » (état 3) — la mise à jour
+/// n'interrompt jamais le travail en cours. [navigatorKey] : le contexte du
+/// builder est AU-DESSUS du Navigator — les dialogues d'états 4-6 passent
+/// par sa clé (même raison que _ChecklistsAppState, prod3 1.1).
+Widget appShell(
+    {required String serverUrl,
+    required Widget child,
+    GlobalKey<NavigatorState>? navigatorKey}) {
+  return _AppShell(
+      serverUrl: serverUrl, navigatorKey: navigatorKey, child: child);
+}
+
+class _AppShell extends StatefulWidget {
+  const _AppShell(
+      {required this.serverUrl, required this.child, this.navigatorKey});
+
+  final String serverUrl;
+  final Widget child;
+  final GlobalKey<NavigatorState>? navigatorKey;
+
+  @override
+  State<_AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<_AppShell> {
+  @override
+  void initState() {
+    super.initState();
+    appState.updates.addListener(_onUpdatesChanged);
+  }
+
+  @override
+  void dispose() {
+    appState.updates.removeListener(_onUpdatesChanged);
+    super.dispose();
+  }
+
+  void _onUpdatesChanged() {
+    final c = appState.updates;
+    if (c.failureDialogPending) {
+      // §10.1 : l'échec n'est présenté qu'une fois par épisode.
+      c.markFailureShown();
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _showFailureDialog());
+    }
+    setState(() {});
+  }
+
+  BuildContext? get _dialogContext => widget.navigatorKey?.currentContext;
+
+  /// État 5 : échec de téléchargement — « la version actuelle continue de
+  /// fonctionner » ; « Réessayer » relance (§10.2).
+  void _showFailureDialog() {
+    final ctx = _dialogContext;
+    if (ctx == null || !mounted) return;
+    showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (_) => UpdateFailureDialog(
+          currentVersion: appVersion,
+          onRetry: () => unawaited(appState.updates.retry())),
+    );
+  }
+
+  /// État 4 : clic sur le repère (état 3) → proposition de redémarrage.
+  void _showReadyDialog() {
+    final c = appState.updates;
+    final ctx = _dialogContext;
+    final version = c.manager.version;
+    if (ctx == null || version == null) return;
+    showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (_) => UpdateReadyDialog(
+          version: version,
+          onRestart: () => unawaited(_restartAndInstall(c))),
+    );
+  }
+
+  /// État 6 : UNE seule fenêtre, sans action (§8.3), pendant l'attente du
+  /// sync en cours (§8.5) puis l'installation depuis le cache. Échec →
+  /// l'ancienne version est conservée et le repère resservira au prochain
+  /// lancement (signalement §8).
+  Future<void> _restartAndInstall(UpdateController c) async {
+    final version = c.manager.version ?? "";
+    final ctx = _dialogContext;
+    if (ctx == null) return;
+    BuildContext? installingCtx;
+    showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        installingCtx = dialogCtx;
+        return UpdateInstallingDialog(version: version);
+      },
+    );
+    try {
+      await c.install(run: _installFromCache);
+    } catch (e) {
+      debugPrint("tapitask: update install failed: $e");
+    }
+    final ic = installingCtx;
+    if (ic != null && ic.mounted) Navigator.of(ic).pop();
+  }
+
+  Future<void> _installFromCache(String path, String version) async {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.windows:
+        await installUpdateZip(path);
+      case TargetPlatform.android:
+        await installApkFromFile(path);
+      default:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = appState.updates;
+    final phase = c.manager.phase;
+    final chrome = <Widget>[
+      if (widget.serverUrl.startsWith("http://"))
+        // C2.2 : Material + SafeArea(top) — la bannière ne passe plus sous la
+        // barre de statut Android.
+        const Material(
+            color: Colors.transparent,
+            child: SafeArea(top: true, child: _InsecureServerBanner())),
+      // État 2 : progression du téléchargement en arrière-plan (§7).
+      if (phase == UpdatePhase.downloading && c.panelOpen)
+        UpdateDownloadPanel(
+            receivedBytes: c.manager.receivedBytes,
+            totalBytes: c.manager.totalBytes,
+            onCancel: () => unawaited(c.cancel()),
+            onClose: c.closePanel),
+      // État 3 : repère « Mise à jour prête » (§8.2 — survit au relancement).
+      if (phase == UpdatePhase.ready)
+        UpdateReadyMarker(onTap: _showReadyDialog),
+    ];
+    if (chrome.isEmpty) return widget.child;
+    return Column(children: [...chrome, Expanded(child: widget.child)]);
+  }
 }
 
 class _InsecureServerBanner extends StatelessWidget {
@@ -105,19 +246,34 @@ bool shouldShowBootUpdateDialog({
     !isWeb &&
     (platform == TargetPlatform.windows || platform == TargetPlatform.android);
 
-/// A2 : check de boot — le résultat est stocké dans [appState] ; le dialog
-/// est présenté APRÈS la 1re frame (par ChecklistsApp), Windows + Android,
-/// jamais sur web (M6 / D-4, prod4).
+/// A2 + spec 2026-12-06 §6 : check de boot — d'abord le repère « prête »
+/// persistant (§8.2 : il survit au relancement de l'app), sinon la
+/// vérification de version (§6.7 : serveur d'abord, GitHub en repli). La
+/// proposition (état 1) est présentée APRÈS la 1re frame (ChecklistsApp),
+/// Windows + Android, jamais sur web (M6 / D-4, prod4). §10.4 : 3 échecs
+/// consécutifs de la même version → pas de proposition auto (l'accès
+/// manuel via Réglages → Mises à jour reste disponible).
 Future<void> _checkUpdatesAtBoot() async {
+  final controller = appState.updates;
+  await controller.loadPersisted(currentVersion: appVersion);
+  if (controller.manager.phase == UpdatePhase.ready) return;
   final client = http.Client();
   try {
     final info = await checkForUpdates(client: client, api: appState.api);
-    if (shouldShowBootUpdateDialog(
+    if (!shouldShowBootUpdateDialog(
         clientAvailable: info.clientAvailable,
         isWeb: kIsWeb,
         platform: defaultTargetPlatform)) {
-      appState.setPendingBootUpdate(info);
+      return;
     }
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    await controller.offer(
+      info,
+      platform: isAndroid ? "android" : "windows",
+      packageUrl: isAndroid ? info.apkUrl : info.windowsUrl,
+      sha256: isAndroid ? info.androidSha256 : info.windowsSha256,
+    );
+    if (controller.hasProposal) appState.setPendingBootUpdate(info);
   } catch (_) {} finally {
     client.close();
   }
@@ -191,21 +347,15 @@ class _ChecklistsAppState extends State<ChecklistsApp>
   void _showBootDialog(BuildContext navContext, UpdateInfo info) {
     showDialog<void>(
       context: navContext,
-        barrierDismissible: false,
-        builder: (context) => UpdateDialog(
-          info: info,
-          onUpdate: () async {
-            // Même flux que la ligne « Mises à jour » des réglages.
-            switch (defaultTargetPlatform) {
-              case TargetPlatform.windows:
-                await runSelfUpdate(info);
-              case TargetPlatform.android:
-                await installApk(info);
-              default:
-                break;
-            }
-          },
-        ),
+      barrierDismissible: false,
+      builder: (context) => UpdateDialog(
+        info: info,
+        // Spec 2026-12-06 §6 état 1 : « Télécharger » lance le
+        // téléchargement en arrière-plan (l'app reste utilisable) ;
+        // « Plus tard » repousse — re-proposé au prochain lancement.
+        onDownload: () => appState.updates.accept(),
+        onLater: () => appState.updates.later(),
+      ),
     );
   }
 
@@ -266,9 +416,11 @@ class _ChecklistsAppState extends State<ChecklistsApp>
         useMaterial3: true,
       ),
       themeMode: _themeMode,
-      // Bannière http:// persistante au-dessus de TOUS les écrans (lot T).
+      // Bannière http:// persistante au-dessus de TOUS les écrans (lot T) +
+      // chrome de mise à jour (spec 2026-12-06, états 2-3).
       builder: (context, child) => appShell(
           serverUrl: appState.api.baseUrl,
+          navigatorKey: _navigatorKey,
           child: child ?? const SizedBox.shrink()),
       // home: au lieu de initialRoute — le fallback "/" du moteur résout
       // toujours, quelle que soit l'initial route envoyée (launcher "/",

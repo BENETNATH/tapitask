@@ -37,6 +37,10 @@ dependencies:
   # import/export — picker de fichier natif
   # (android/web/windows) ; aucun picker de fichier n'existait dans l'app.
   file_selector: ^1.1.0
+  # Justification (spec 2026-12-06 §8.1) : contrôle sha256 du paquet de
+  # mise à jour quand le serveur en fournit une — déjà transitif (3.0.8),
+  # promu en dépendance directe.
+  crypto: ^3.0.8
   url_launcher: ^6.3.3
   uuid: ^4.6.0
 

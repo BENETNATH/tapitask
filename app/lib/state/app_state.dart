@@ -14,8 +14,10 @@ import "../l10n/s.dart";
 import "../data/database.dart";
 import "../data/google_tasks_api.dart";
 import "../data/sync_service.dart";
+import "../data/update_manager.dart";
 import "../data/update_service.dart";
 import "../ui/due_format.dart";
+import "update_controller.dart";
 
 import "../platform/alert_service.dart";
 import "../platform/widget_service_web.dart"
@@ -45,6 +47,14 @@ class AppState extends ChangeNotifier {
   /// A2 : MAJ trouvée par le check de boot (main.dart) — présentée par
   /// ChecklistsApp en post-frameCallback, desktop uniquement.
   UpdateInfo? pendingBootUpdate;
+
+  /// Spec 2026-12-06 §6-§10 : orchestration des mises à jour (proposition
+  /// au boot, téléchargement en arrière-plan, repère « prête »,
+  /// installation). Créé à la première utilisation — les tests qui
+  /// n'en usent pas ne paient rien. §8.5 : l'installation attend un sync
+  /// en cours (`sync.isSyncing`).
+  late final UpdateController updates = UpdateController(
+      manager: UpdateManager(), syncIsBusy: () => sync.isSyncing);
 
   /// Seam : posé par main() (le check de boot est hors de la classe).
   void setPendingBootUpdate(UpdateInfo info) {

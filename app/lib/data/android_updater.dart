@@ -39,5 +39,18 @@ Future<void> installApk(UpdateInfo info) async {
   } finally {
     client.close();
   }
-  await _updaterChannel.invokeMethod("installApk", {"path": apk.path});
+  await installApkFromFile(apk.path);
+}
+
+/// Spec 2026-12-06 §9 : lance l'installateur système sur un APK DÉJÀ
+/// téléchargé et vérifié (dossier de cache). En cas de refus de
+/// l'installateur (ou d'échec du canal), le fichier et le repère « prête »
+/// sont CONSERVÉS — rien n'est supprimé ici ; le repère est effacé au
+/// lancement suivant si la version installée rattrape la leur (§8.2).
+Future<void> installApkFromFile(String apkPath) async {
+  final file = File(apkPath);
+  if (!file.existsSync()) {
+    throw StateError("paquet de mise à jour introuvable : $apkPath");
+  }
+  await _updaterChannel.invokeMethod("installApk", {"path": apkPath});
 }

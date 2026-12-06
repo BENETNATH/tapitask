@@ -62,8 +62,54 @@ Map<String, List<int>> extractUpdateZip(List<int> zipBytes) {
   return out;
 }
 
-/// Orchestration : téléchargement → update-tmp → bat → lancement détaché
-/// → exit(0). À n'appeler que sur Windows (bouton du dialog §B.4).
+/// Extrait un zip de mise à jour DÉJÀ téléchargé vers `update-tmp`
+/// (garde Zip Slip + wrapper `Release/` + exclusion `.vcxproj` —
+/// comportement existant), écrit le bat et supprime le zip. Synchrone et
+/// injectable (appDir/tmpDir) : testable sans Windows (spec 2026-12-06 §8.3).
+void prepareUpdateFromZip(String zipPath,
+    {required String appDir, required String tmpDir}) {
+  final zipFile = File(zipPath);
+  if (!zipFile.existsSync()) {
+    throw StateError("paquet de mise à jour introuvable : $zipPath");
+  }
+  final dir = Directory(tmpDir);
+  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  dir.createSync(recursive: true);
+  final zipBytes = zipFile.readAsBytesSync();
+  for (final entry in extractUpdateZip(zipBytes).entries) {
+    // 2.5 : une entrée dont le chemin canonique sort de tmpDir est
+    // ignorée (Zip Slip) — elle ne doit jamais être écrite.
+    if (!isSafeZipEntry(entry.key, baseDir: tmpDir)) continue;
+    final file = File(p.join(tmpDir, entry.key));
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(entry.value);
+  }
+  zipFile.deleteSync();
+  File(p.join(tmpDir, "run_update.bat"))
+      .writeAsStringSync(buildUpdateBat(appDir: appDir, tmpDir: tmpDir));
+}
+
+/// Spec 2026-12-06 §8.3/§8.4 : installe depuis un zip DÉJÀ téléchargé et
+/// vérifié (dossier de cache) — bat → lancement détaché → `exit(0)`.
+/// À n'appeler que sur Windows. En cas d'échec avant le lancement,
+/// l'ancienne version tourne toujours et le repère « prête » resservira au
+/// prochain lancement (signalement §8).
+Future<void> installUpdateZip(String zipPath) async {
+  final appDir = p.dirname(Platform.resolvedExecutable);
+  final tmpDir = p.join(appDir, "update-tmp");
+  prepareUpdateFromZip(zipPath, appDir: appDir, tmpDir: tmpDir);
+  final bat = File(p.join(tmpDir, "run_update.bat"));
+  // Le bat est détaché : il tourne après notre exit(0), quand tapitask.exe
+  // n'est plus dans tasklist.
+  final proc = await Process.start("cmd", ["/c", bat.path],
+      mode: ProcessStartMode.detached);
+  unawaited(proc.exitCode);
+  exit(0);
+}
+
+/// Orchestration : téléchargement → bat → lancement détaché → exit(0).
+/// À n'appeler que sur Windows (bouton du dialog §B.4 — chemin manuel des
+/// réglages ; le flux de boot §6-§8 passe par [installUpdateZip]).
 Future<void> runSelfUpdate(UpdateInfo info) async {
   final windowsUrl = info.windowsUrl;
   if (windowsUrl == null) {
@@ -75,10 +121,6 @@ Future<void> runSelfUpdate(UpdateInfo info) async {
     throw StateError("URL de téléchargement non https : $windowsUrl");
   }
   final appDir = p.dirname(Platform.resolvedExecutable);
-  final tmpDir = p.join(appDir, "update-tmp");
-  final dir = Directory(tmpDir);
-  if (dir.existsSync()) dir.deleteSync(recursive: true);
-  dir.createSync(recursive: true);
   // 2.5 : téléchargement en STREAM vers le fichier (plus de readBytes
   // plein-charge en RAM) + timeout sur la phase de connexion. Le zip est
   // ensuite lu depuis le fichier (nécessaire pour l'extraire).
@@ -95,22 +137,5 @@ Future<void> runSelfUpdate(UpdateInfo info) async {
   } finally {
     client.close();
   }
-  final zipBytes = await zipFile.readAsBytes();
-  for (final entry in extractUpdateZip(zipBytes).entries) {
-    // 2.5 : une entrée dont le chemin canonique sort de tmpDir est
-    // ignorée (Zip Slip) — elle ne doit jamais être écrite.
-    if (!isSafeZipEntry(entry.key, baseDir: tmpDir)) continue;
-    final file = File(p.join(tmpDir, entry.key));
-    file.parent.createSync(recursive: true);
-    await file.writeAsBytes(entry.value);
-  }
-  zipFile.deleteSync();
-  final bat = File(p.join(tmpDir, "run_update.bat"));
-  bat.writeAsStringSync(buildUpdateBat(appDir: appDir, tmpDir: tmpDir));
-  // Le bat est détaché : il tourne après notre exit(0), quand tapitask.exe
-  // n'est plus dans tasklist.
-  final proc = await Process.start("cmd", ["/c", bat.path],
-      mode: ProcessStartMode.detached);
-  unawaited(proc.exitCode);
-  exit(0);
+  await installUpdateZip(zipFile.path);
 }

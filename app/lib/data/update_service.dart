@@ -18,6 +18,11 @@ class UpdateInfo {
   final String? apkUrl;
   final bool serverRequired;
   final String? serverVersion;
+  /// Spec 2026-12-06 §8.1 : somme de contrôle sha256 du paquet, SI le
+  /// serveur en fournit une (le contrat §5 figé n'en fournit pas — chemin
+  /// conditionnel). Null = pas de contrôle.
+  final String? windowsSha256;
+  final String? androidSha256;
   const UpdateInfo({
     required this.clientAvailable,
     required this.latest,
@@ -27,6 +32,8 @@ class UpdateInfo {
     this.apkUrl,
     required this.serverRequired,
     this.serverVersion,
+    this.windowsSha256,
+    this.androidSha256,
   });
 }
 
@@ -69,12 +76,60 @@ bool isNewer(String latest, String current) {
 /// gras/code pour que le dialog les affiche en texte brut.
 String _plainNotes(String s) => s.replaceAll(RegExp(r"\*{1,2}|`"), "");
 
+/// Spec 2026-12-06 §5.1 : les URLs de paquets du serveur sont des chemins
+/// relatifs (`/releases/download/<fichier>`) — résolus contre l'adresse du
+/// serveur de l'app. §7.9 : seul un résultat `https` est retenu (le
+/// téléchargement refuse tout autre schéma).
+String? _packageUrl(String baseUrl, Object? raw) {
+  if (raw is! String || raw.trim().isEmpty) return null;
+  final resolved = Uri.parse(baseUrl).resolve(raw.trim());
+  return resolved.scheme == "https" ? resolved.toString() : null;
+}
+
+String? _sha256Field(Object? raw) =>
+    (raw is String && raw.trim().isNotEmpty) ? raw.trim() : null;
+
+/// Spec 2026-12-06 §6.7 : source de MAJ propre au serveur de l'app
+/// (`GET /releases/latest`, contrat §5). Null si le serveur ne répond pas,
+/// répond 404 ou renvoie un payload illisible — l'appelant retombe alors
+/// sur GitHub. Notes = texte brut (§5.1), aucun stripping markdown.
+Future<UpdateInfo?> _checkServerReleases(
+    http.Client client, ApiClient api, String current, Duration timeout) async {
+  try {
+    final r = await client
+        .get(Uri.parse("${api.baseUrl}/releases/latest"))
+        .timeout(timeout);
+    if (r.statusCode != 200) return null;
+    final data = jsonDecode(r.body) as Map<String, dynamic>;
+    final version = (data["version"] as String? ?? "").trim();
+    if (version.isEmpty) return null;
+    return UpdateInfo(
+      clientAvailable: isNewer(version, current),
+      latest: version,
+      clientCurrent: current,
+      notes: (data["notes"] as String? ?? "").trim(),
+      windowsUrl: _packageUrl(api.baseUrl, data["windows_url"]),
+      apkUrl: _packageUrl(api.baseUrl, data["android_url"]),
+      windowsSha256: _sha256Field(data["windows_sha256"]),
+      androidSha256: _sha256Field(data["android_sha256"]),
+      // serverRequired est recalculé par l'appelant avec la version serveur.
+      serverRequired: false,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Vérifie les MAJ (fond, sans UI bloquante) :
-/// 1. `GET {baseUrl}/version` → version serveur (échec isolé, ne masque pas
-///    la partie GitHub) ;
-/// 2. `GET .../releases/latest` → tag_name, body (notes), assets par motif
-///    de nom (`*-windows-x64.zip`, `*-android.apk`).
-/// Échec réseau / 403 GitHub (rate limit) → [UpdateInfo] neutre.
+/// 1. §6.7 : `GET {baseUrl}/releases/latest` (délai max [releaseCheckTimeout],
+///    §6.1) — source PRIORITAIRE ;
+/// 2. `GET {baseUrl}/version` → version serveur (échec isolé, ne masque pas
+///    le repli) ;
+/// 3. repli (serveur muet/404 sur la source de paquets) : `GET .../releases/latest`
+///    GitHub → tag_name, body (notes), assets par motif de nom
+///    (`*-windows-x64.zip`, `*-android.apk`).
+/// Échec réseau / 403 GitHub (rate limit) → [UpdateInfo] neutre : §6.7,
+/// aucune des deux sources ne répond → aucun message.
 Future<UpdateInfo> checkForUpdates({
   required http.Client client,
   required ApiClient api,
@@ -82,11 +137,16 @@ Future<UpdateInfo> checkForUpdates({
   // 2.5 (prod3) : timeout — sans, un réseau mort fait tourner le check
   // indéfiniment (le boot attendait).
   Duration checkTimeout = const Duration(seconds: 30),
+  // Spec 2026-12-06 §6.1 : délai maximal de la requête /releases/latest.
+  Duration releaseCheckTimeout = const Duration(seconds: 5),
 }) async {
   final current = clientVersion ?? appVersion;
 
+  UpdateInfo? fromServer;
   String? serverVersion;
   if (api.isConfigured) {
+    fromServer =
+        await _checkServerReleases(client, api, current, releaseCheckTimeout);
     try {
       final r = await client
           .get(Uri.parse("${api.baseUrl}/version"))
@@ -100,6 +160,23 @@ Future<UpdateInfo> checkForUpdates({
     } catch (e) {
       debugPrint("tapitask: server version check failed: $e");
     }
+  }
+
+  // §6.7 : la source serveur a fait foi → GitHub n'est pas interrogé.
+  if (fromServer != null) {
+    return UpdateInfo(
+      clientAvailable: fromServer.clientAvailable,
+      latest: fromServer.latest,
+      clientCurrent: current,
+      notes: fromServer.notes,
+      windowsUrl: fromServer.windowsUrl,
+      apkUrl: fromServer.apkUrl,
+      windowsSha256: fromServer.windowsSha256,
+      androidSha256: fromServer.androidSha256,
+      serverRequired:
+          serverVersion != null && isNewer(fromServer.latest, serverVersion),
+      serverVersion: serverVersion,
+    );
   }
 
   UpdateInfo neutral() => UpdateInfo(

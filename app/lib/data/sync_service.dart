@@ -45,6 +45,11 @@ class SyncService {
 
   bool get connected => _ws != null;
 
+  /// Spec 2026-12-06 §8.5 : un sync est-il en cours ? L'installation d'une
+  /// mise à jour attend sa fin avant de redémarrer (modifications
+  /// enregistrées avant le redémarrage).
+  bool get isSyncing => _running;
+
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     pollSeconds = prefs.getInt("sync_interval_seconds") ?? 30;

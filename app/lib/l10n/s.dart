@@ -204,6 +204,22 @@ class S {
     "serverUpdateRequired": "mise à jour serveur requise",
     "openRelease": "Ouvrir le release",
     "updateError": "Mise à jour échouée",
+    // --- mise à jour au démarrage (spec 2026-12-06 §6-§10) ---
+    "updateDownloadBg":
+        "La mise à jour se télécharge en arrière-plan. Vous pouvez continuer à travailler.",
+    "seeNotes": "Voir les notes",
+    "download": "Télécharger",
+    "downloading": "Téléchargement…",
+    "updateReady": "Mise à jour prête",
+    "readyBody":
+        "L'installation prend quelques secondes. L'application redémarre ensuite toute seule.",
+    "readySaved": "Vos modifications sont enregistrées avant le redémarrage.",
+    "restartNow": "Redémarrer maintenant",
+    "downloadFailedTitle": "La mise à jour n'a pas pu être téléchargée",
+    "downloadFailedNext": "Une nouvelle tentative aura lieu au prochain lancement.",
+    "retry": "Réessayer",
+    "installingBody":
+        "Ne fermez pas cette fenêtre. L'application redémarre toute seule.",
     "appearance": "Apparence",
     "theme": "Thème",
     "themeSystem": "Système",
@@ -455,6 +471,22 @@ class S {
     "serverUpdateRequired": "server update required",
     "openRelease": "Open the release",
     "updateError": "Update failed",
+    // --- startup update (spec 2026-12-06 §6-§10) ---
+    "updateDownloadBg":
+        "The update downloads in the background. You can keep working.",
+    "seeNotes": "View notes",
+    "download": "Download",
+    "downloading": "Downloading…",
+    "updateReady": "Update ready",
+    "readyBody":
+        "Installation takes a few seconds. The app then restarts on its own.",
+    "readySaved": "Your changes are saved before the restart.",
+    "restartNow": "Restart now",
+    "downloadFailedTitle": "The update could not be downloaded",
+    "downloadFailedNext": "A new attempt will be made at the next launch.",
+    "retry": "Retry",
+    "installingBody":
+        "Don't close this window. The app restarts on its own.",
     "appearance": "Appearance",
     "theme": "Theme",
     "themeSystem": "System",
@@ -709,6 +741,20 @@ class S {
   static String get serverUpdateRequired => t("serverUpdateRequired");
   static String get openRelease => t("openRelease");
   static String get updateError => t("updateError");
+
+  // --- mise à jour au démarrage (spec 2026-12-06 §6-§10) ---
+  static String get updateDownloadBg => t("updateDownloadBg");
+  static String get seeNotes => t("seeNotes");
+  static String get download => t("download");
+  static String get downloading => t("downloading");
+  static String get updateReady => t("updateReady");
+  static String get readyBody => t("readyBody");
+  static String get readySaved => t("readySaved");
+  static String get restartNow => t("restartNow");
+  static String get downloadFailedTitle => t("downloadFailedTitle");
+  static String get downloadFailedNext => t("downloadFailedNext");
+  static String get retry => t("retry");
+  static String get installingBody => t("installingBody");
   static String get appearance => t("appearance");
   static String get theme => t("theme");
   static String get themeSystem => t("themeSystem");
@@ -806,4 +852,45 @@ class S {
       locale == "en" ? "Revoke the key “$name”?" : "Révoquer la clé « $name » ?";
   static String keyOf(String name) =>
       locale == "en" ? "Key “$name”" : "Clé « $name »";
+
+  // --- mise à jour au démarrage (spec 2026-12-06 §6-§10) : messages
+  // paramétrés d'après la maquette validée (états 1-6).
+  static String updateAvailableTitle(String version) => locale == "en"
+      ? "Tapitask $version is available"
+      : "Tapitask $version est disponible";
+  static String readyTitle(String version) => locale == "en"
+      ? "Tapitask $version is ready to install"
+      : "Tapitask $version est prêt à installer";
+  static String downloadFailedBody(String current) => locale == "en"
+      ? "The connection was interrupted. You are still using Tapitask "
+          "$current, which works normally."
+      : "La connexion a été interrompue. Vous utilisez toujours Tapitask "
+          "$current, qui fonctionne normalement.";
+  static String installingTitle(String version) => locale == "en"
+      ? "Installing Tapitask $version…"
+      : "Installation de Tapitask $version…";
+
+  /// Taille lisible (panneau de progression, état 2) : « 24 Mo » / « 24 MB ».
+  static String formatSize(int bytes) {
+    final mb = bytes >> 20;
+    final kb = bytes >> 10;
+    if (locale == "en") {
+      if (mb >= 1) return "$mb MB";
+      if (kb >= 1) return "$kb KB";
+      return "$bytes B";
+    }
+    if (mb >= 1) return "$mb Mo";
+    if (kb >= 1) return "$kb Ko";
+    return "$bytes o";
+  }
+
+  /// Progression (§7.4) : « 63 % · 24 Mo sur 38 Mo » ; le total n'est
+  /// affiché que s'il est fourni par le serveur (content-length).
+  static String downloadProgress(int received, int? total) {
+    if (total == null || total <= 0) return formatSize(received);
+    final pct = received * 100 ~/ total;
+    return locale == "en"
+        ? "$pct % · ${formatSize(received)} of ${formatSize(total)}"
+        : "$pct % · ${formatSize(received)} sur ${formatSize(total)}";
+  }
 }

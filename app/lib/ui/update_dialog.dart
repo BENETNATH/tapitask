@@ -22,7 +22,18 @@ class UpdateDialog extends StatefulWidget {
   final UpdateInfo info;
   /// Fenêtre du téléchargement/dépatch (Windows §B.5 / Android §B.6).
   final Future<void> Function()? onUpdate;
-  const UpdateDialog({super.key, required this.info, this.onUpdate});
+  /// Spec 2026-12-06 §6 état 1 : mode PROPOSITION — « Télécharger » lance
+  /// le téléchargement en arrière-plan ([onDownload], le dialog se ferme,
+  /// l'app reste utilisable) ; « Plus tard » reporte ([onLater], re-proposé
+  /// au prochain lancement). Null = mode legacy « Mises à jour » (réglages).
+  final VoidCallback? onDownload;
+  final VoidCallback? onLater;
+  const UpdateDialog(
+      {super.key,
+      required this.info,
+      this.onUpdate,
+      this.onDownload,
+      this.onLater});
 
   @override
   State<UpdateDialog> createState() => _UpdateDialogState();
@@ -31,6 +42,7 @@ class UpdateDialog extends StatefulWidget {
 class _UpdateDialogState extends State<UpdateDialog> {
   bool _updating = false;
   String? _error;
+  bool _showNotes = false;
 
   Future<void> _runUpdate() async {
     final update = widget.onUpdate;
@@ -50,8 +62,48 @@ class _UpdateDialogState extends State<UpdateDialog> {
     }
   }
 
+  /// État 1 (maquette 2026-12-06) : « Tapitask X est disponible » + trois
+  /// choix — Télécharger (arrière-plan), Voir les notes (déplie les notes
+  /// de la release), Plus tard (re-proposé au prochain lancement).
+  Widget _buildProposal(BuildContext context) {
+    final info = widget.info;
+    return AlertDialog(
+      title: Text(S.updateAvailableTitle(info.latest)),
+      content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(S.updateDownloadBg),
+            if (_showNotes && info.notes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(info.notes),
+            ],
+          ]),
+      actions: [
+        TextButton(
+            onPressed: () {
+              widget.onLater?.call();
+              Navigator.pop(context);
+            },
+            child: Text(S.later)),
+        if (info.notes.isNotEmpty)
+          TextButton(
+              onPressed: () => setState(() => _showNotes = !_showNotes),
+              child: Text(S.seeNotes)),
+        FilledButton(
+            onPressed: () {
+              widget.onDownload!();
+              Navigator.pop(context);
+            },
+            child: Text(S.download)),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Spec 2026-12-06 §6 état 1 : mode proposition (boot).
+    if (widget.onDownload != null) return _buildProposal(context);
     return AlertDialog(
       title: Text(S.updates),
       content: Column(
