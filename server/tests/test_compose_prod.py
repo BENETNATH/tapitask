@@ -128,13 +128,66 @@ def test_api_environment_keeps_current_names_and_defaults():
     """§3.4 : les autres variables gardent leur nom et leur défaut actuels."""
     with open(os.path.join(REPO_ROOT, "docker-compose.yml"), encoding="utf-8") as f:
         current = yaml.safe_load(f)
-    assert (
-        _prod_compose()["services"]["api"]["environment"]
-        == (current["services"]["api"]["environment"])
-    )
+    prod = dict(_prod_compose()["services"]["api"]["environment"])
+    # Lot C (§5.3) : RELEASES_DIR est ajoutée au compose de prod SEULEMENT
+    # (le compose dev reste inchangé) — les AUTRES variables gardent leurs
+    # noms et défauts actuels.
+    assert prod.pop("RELEASES_DIR", None) == "/releases"
+    assert prod == (current["services"]["api"]["environment"])
 
 
 def test_env_example_documents_tapitask_version():
     """§3.3 : le template .env.example mentionne la variable optionnelle."""
     with open(os.path.join(REPO_ROOT, ".env.example"), encoding="utf-8") as f:
         assert "TAPITASK_VERSION" in f.read()
+
+
+# --- Lot C (§5.3) : montage du dossier de mises à jour en lecture seule -------
+
+
+def test_prod_api_releases_dir_env_and_readonly_mount():
+    """§5.3 : RELEASES_DIR est passé au conteneur et le dossier hôte y est
+    monté EN LECTURE SEULE (pas de volume named — il cacherait des paquets)."""
+    api = _prod_compose()["services"]["api"]
+    assert api["environment"]["RELEASES_DIR"] == "/releases"
+    mounts = [v for v in api.get("volumes") or [] if isinstance(v, dict)]
+    releases = [m for m in mounts if m.get("target") == "/releases"]
+    assert len(releases) == 1, mounts
+    assert releases[0]["type"] == "bind"
+    assert releases[0]["read_only"] is True
+    # Source = variable d'environnement (dossier hôte), défaut inclus.
+    assert str(releases[0]["source"]).startswith("${RELEASES_DIR")
+
+
+def test_releases_mount_rendered_from_env_var():
+    """§5.3 : RELEASES_DIR renseignée, le montage bind pointe sur ce dossier,
+    en lecture seule, et le conteneur le voit à /releases."""
+    _docker_or_skip()
+    result = _compose_config({"RELEASES_DIR": "/srv/tapitask/releases"})
+    assert result.returncode == 0, result.stderr
+    api = json.loads(result.stdout)["services"]["api"]
+    assert api["environment"]["RELEASES_DIR"] == "/releases"
+    mounts = [m for m in api.get("volumes") or [] if m.get("target") == "/releases"]
+    assert len(mounts) == 1, mounts
+    assert mounts[0]["source"] == "/srv/tapitask/releases"
+    assert mounts[0]["read_only"] is True
+
+
+def test_releases_mount_defaults_without_env_var():
+    """§5.3 : variable hôte absente → montage sur ./releases (défaut du
+    compose, vide) → le serveur répond 404 ; pas de crash de config."""
+    _docker_or_skip()
+    result = _compose_config({})
+    assert result.returncode == 0, result.stderr
+    api = json.loads(result.stdout)["services"]["api"]
+    mounts = [m for m in api.get("volumes") or [] if m.get("target") == "/releases"]
+    assert len(mounts) == 1, mounts
+    assert mounts[0]["source"] == os.path.join(REPO_ROOT, "releases")
+    assert mounts[0]["read_only"] is True
+
+
+def test_env_example_documents_releases_dir_commented():
+    """§5.3 : le template .env.example documente RELEASES_DIR (ligne
+    commentée, comme TAPITASK_VERSION)."""
+    with open(os.path.join(REPO_ROOT, ".env.example"), encoding="utf-8") as f:
+        assert "# RELEASES_DIR=" in f.read()

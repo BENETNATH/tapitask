@@ -67,6 +67,12 @@ class Settings:
     # fire_webhooks contre l'amplification DoS.
     WEBHOOKS_MAX_PER_LIST: int = int(os.environ.get("WEBHOOKS_MAX_PER_LIST", "10"))
 
+    # --- Serveur de mise à jour (spec 2026-12-06 §5) ---
+    # Dossier des paquets de l'application servis par /releases (monté en
+    # lecture seule dans le conteneur de prod). Absent/vide → les routes
+    # /releases répondent 404 ; aucune valeur par défaut (pas de dossier créé).
+    RELEASES_DIR: str = os.environ.get("RELEASES_DIR", "")
+
 
 settings = Settings()
 

@@ -56,6 +56,19 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
       WEBHOOKS_MAX_PER_LIST: ${WEBHOOKS_MAX_PER_LIST:-10}
+      # --- Serveur de mise à jour (spec 2026-12-06 §5) ---
+      # Chemin DANS le conteneur : le dossier hôte RELEASES_DIR (.env) y est
+      # monté en lecture seule en-dessous. Absent → dossier vide → 404 propre.
+      RELEASES_DIR: /releases
+    volumes:
+      # §5.3 : paquets de l'app (mises à jour), montés EN LECTURE SEULE.
+      # RELEASES_DIR (.env) = dossier hôte ; absent/vide → défaut ./releases
+      # (créé vide par docker) → le serveur répond 404, pas de crash, pas de
+      # volume named (qui cacherait des paquets).
+      - type: bind
+        source: ${RELEASES_DIR:-./releases}
+        target: /releases
+        read_only: true
     depends_on:
       db:
         condition: service_healthy

@@ -5,7 +5,9 @@
 # commit, tag vX.Y.Z, pousse branche + tag, crée la release GitHub (titre et
 # notes proposés, modifiables par l'utilisateur), puis attend les
 # constructions déclenchées par la release (release-artifacts, server-image,
-# web-image) et affiche leur résultat.
+# web-image) et affiche leur résultat. Termine par un RAPPEL de la copie
+# manuelle des paquets vers le serveur de mise à jour (§5.6 — le script n'a
+# pas accès au serveur, il n'exécute rien de plus).
 # Aucun secret n'est écrit par ce script : il utilise le gh déjà authentifié
 # sur la machine (§4.6).
 set -euo pipefail
@@ -177,3 +179,24 @@ if [ "$echecs" -gt 0 ]; then
   fail "$echecs construction(s) en échec — voir les liens ci-dessus (détail : gh run list --workflow <fichier>)."
 fi
 ok "Release $TAG publiée, toutes les constructions ont réussi."
+
+# --- 5. Rappel : copie manuelle des paquets vers le serveur de mise à jour ----
+# (§5.6 — le script n'a PAS accès au serveur de mise à jour : il n'exécute
+# rien de plus. Ces commandes sont indicatives, à lancer depuis une machine
+# qui a accès à la fois à GitHub et au serveur.)
+echo ""
+echo "==> Paquets de la release $TAG à copier vers le RELEASES_DIR du serveur (§5.6, manuel) :"
+echo ""
+echo "    # 1. Télécharger les paquets de la release (noms = tag git, cf. release-artifacts.yml) :"
+echo "    gh release download \"$TAG\" \\"
+echo "      --pattern \"tapitask-v${VERSION}-windows-x64.zip\" \\"
+echo "      --pattern \"tapitask-v${VERSION}-android.apk\" \\"
+echo "      --dir ./dist"
+echo ""
+echo "    # 2. Les copier vers le dossier RELEASES_DIR du serveur (monté en lecture seule"
+echo "    #    dans le conteneur api, spec §5.3) :"
+echo "    scp ./dist/tapitask-v${VERSION}-* utilisateur@serveur:/chemin/RELEASES_DIR/"
+echo ""
+echo "    # 3. Optionnel — notes de la version (fichier compagnon X.Y.Z-notes.txt, §5.1) :"
+echo "    gh release view \"$TAG\" --json body --jq .body > ./dist/${VERSION}-notes.txt"
+echo "    scp ./dist/${VERSION}-notes.txt utilisateur@serveur:/chemin/RELEASES_DIR/"
