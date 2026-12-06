@@ -9,3 +9,6 @@ dist/
 *.sqlite
 app/lib/data/database.g.dart
 *.log
+
+# Maquettes de travail (specs/mockups/) : artefacts de conception, jamais commités.
+specs/mockups/
