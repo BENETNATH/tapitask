@@ -260,3 +260,31 @@ Après correction du compose : vert.
    `server/tests/test_compose_prod.py`, ce rapport) + les untracked préexistants
    hors lot (`app/mockups/`, `specs/2026-11-*`, `specs/2026-11-30-*`) intacts.
    Aucun commit, aucun push.
+
+## Vérification par workflow_dispatch (2026-12-06, post-lots A-D)
+
+Les deux workflows ont été lancés à la main sur `main` (`workflow_dispatch`,
+HEAD `f583e22`) — les deux runs sont verts au niveau étape :
+
+- **Server image** (run 47675616797) : `Construire l'image` et
+  `Smoke test — démarre et GET /version au numéro attendu` en success ;
+  `Connexion au registre GHCR` et `Publier X.Y.Z et latest` correctement
+  **skipped** (dispatch → `push=false`, aucune étiquette publiée).
+- **Web image** (run 47675619683) : `Pub get + codegen`, `Build web
+  (release, APP_VERSION injecté)`, `Image nginx (MIME application/wasm)` et
+  `Smoke test — sqlite3.wasm en application/wasm + accueil` en success ;
+  publication également skipped.
+
+Interpolation de `docker-compose.prod.yml` validée au docker compose réel
+(2.40.3, `config --profile pg --profile web --profile caddy`) :
+
+- `TAPITASK_VERSION` absente → `ghcr.io/benetnath/tapitask-server:latest`
+  et `-web:latest` (fallback §3.3) ;
+- `TAPITASK_VERSION=` (vide) → idem, `latest` (sémantique `:-`) ;
+- `TAPITASK_VERSION=0.6.1` → étiquettes épinglées `:0.6.1` ;
+- `RELEASES_DIR` par défaut → bind `./releases` du repo en `read_only: true` ;
+  `RELEASES_DIR=/srv/tapitask/releases` → cette source, en lecture seule.
+
+Reste à valider au premier run réel (release published) : poussée GHCR
+effective des étiquettes et utilisateur non root du conteneur
+(`docker inspect User=api`).
