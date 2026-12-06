@@ -73,8 +73,9 @@ Hors périmètre, listé en fin de document.
 2. Ce fichier reprend la structure du compose actuel : base de données sous le profil `pg`,
    serveur, application web sous le profil `web`, proxy TLS sous le profil `caddy`.
 3. L'étiquette d'image est lue depuis une variable `TAPITASK_VERSION` du fichier `.env`.
-   Cette variable est obligatoire : sans elle, `docker compose` refuse de démarrer avec un
-   message qui indique la variable à renseigner.
+   Cette variable est optionnelle (arbitrage utilisateur 2026-12-06) : renseignée, elle
+   épingle la version déployée ; absente ou vide, le compose retombe sur l'étiquette
+   `latest`.
 4. Les réglages d'exposition sont inchangés : le serveur et l'application web écoutent sur
    `127.0.0.1` par défaut. Les autres variables gardent leur nom et leur valeur par défaut
    actuels.
@@ -203,8 +204,9 @@ Hors périmètre, listé en fin de document.
   construites sont examinées : étiquettes, utilisateur non root pour le serveur, type MIME
   des fichiers `.wasm` pour l'application web.
 - §3 : les tests existants du compose sont complétés. Ils vérifient que
-  `docker-compose.prod.yml` n'a aucune directive `build:`, que `TAPITASK_VERSION` manquant
-  est refusé, et que les ports et les variables gardent leurs valeurs par défaut.
+  `docker-compose.prod.yml` n'a aucune directive `build:`, que `TAPITASK_VERSION` absente
+  fait retomber les images sur l'étiquette `latest`, que sa valeur est utilisée quand elle
+  est renseignée, et que les ports et les variables gardent leurs valeurs par défaut.
 - §4 : le script est testé sur ses cas de refus (dépôt modifié, version mal formée, tag
   existant) sans créer de version réelle.
 - §5 : tests serveur pour chaque route : version la plus récente, `404` sans dossier,
