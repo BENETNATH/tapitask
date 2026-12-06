@@ -1,0 +1,107 @@
+name: Web image
+
+# Construit l'application web en mode production (Flutter, même version que
+# release-artifacts.yml — §2.5), la place dans une image nginx et la publie
+# dans ghcr.io/benetnath/tapitask-web (spec 2026-12-06, §2).
+# Même déclenchement et mêmes étiquettes que l'image serveur : X.Y.Z + latest
+# à la publication d'une release ; en lancement manuel (workflow_dispatch),
+# construction et smoke test sans pousser d'étiquette publiée.
+# L'image nginx configure le type MIME application/wasm pour les .wasm (§2.3) —
+# sans cela l'application web ne se charge pas.
+# Smoke test (§2.4) : sqlite3.wasm est servi avec ce type MIME et la page
+# d'accueil répond.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  FLUTTER_VERSION: "3.50.0"  # même version que release-artifacts.yml (§2.5)
+  IMAGE: ghcr.io/benetnath/tapitask-web
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - name: Pub get + codegen (database.g.dart est gitignoré)
+        working-directory: app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Version et mode de publication
+        id: meta
+        # Tag de release v0.6.2 → version 0.6.2 (même mécanique que
+        # release-artifacts.yml). Version injectée dans l'app au build
+        # (--dart-define=APP_VERSION), comme les artefacts Windows/Android.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(cat server/VERSION)" >> "$GITHUB_OUTPUT"
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build web (release, APP_VERSION injecté)
+        working-directory: app
+        run: flutter build web --release --dart-define=APP_VERSION=${{ steps.meta.outputs.version }}
+
+      - name: Image nginx (MIME application/wasm pour .wasm — §2.3)
+        # Contexte = seule la sortie du build web : Dockerfile généré ici,
+        # rien de temporaire dans le repo. Le bloc types de conf.d fusionne
+        # avec le mime.types par défaut de nginx.
+        run: |
+          set -eu
+          cd app/build/web
+          cat > Dockerfile <<'EOF'
+          FROM nginx:alpine
+          COPY . /usr/share/nginx/html
+          RUN printf 'types {\n\tapplication/wasm wasm;\n}\n' > /etc/nginx/conf.d/wasm.conf
+          EOF
+          docker build -t tapitask-web:smoke .
+
+      - name: Smoke test — sqlite3.wasm en application/wasm + accueil
+        run: |
+          set -eu
+          docker run -d --name web-smoke -p 8080:80 tapitask-web:smoke
+          trap 'docker rm -f web-smoke >/dev/null 2>&1 || true' EXIT
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8080/ >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8080/ >/dev/null
+          mime=$(curl -sI http://127.0.0.1:8080/sqlite3.wasm | tr -d '\r' \
+            | awk -F': ' 'tolower($1) == "content-type" { print $2 }')
+          if [ "$mime" != "application/wasm" ]; then
+            echo "sqlite3.wasm servi avec '$mime' — attendu 'application/wasm'"
+            exit 1
+          fi
+
+      - name: Connexion au registre GHCR
+        if: steps.meta.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publier X.Y.Z et latest
+        if: steps.meta.outputs.push == 'true'
+        run: |
+          docker tag tapitask-web:smoke "$IMAGE:${{ steps.meta.outputs.version }}"
+          docker tag tapitask-web:smoke "$IMAGE:latest"
+          docker push "$IMAGE:${{ steps.meta.outputs.version }}"
+          docker push "$IMAGE:latest"
