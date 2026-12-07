@@ -4,6 +4,8 @@
 Propriétés testées (§ Tests, lot §5) :
 - version la plus récente (comparaison numérique X.Y.Z, pas lexicographique),
   URLs des paquets de cette version, notes vides / notes du fichier compagnon ;
+- sha256 optionnel (audit F1 2026-12-08) : fichier compagnon
+  <paquet>-sha256.txt publié, sinon null — jamais 500 sur contenu corrompu ;
 - 404 propre : dossier absent, vide, ou sans paquet au motif ;
 - download : paquet servi (contenu + content-type), nom hors motif refusé,
   remontée refusée (../ et formes encodées) ;
@@ -15,6 +17,8 @@ setting, client ASGI existant (convention test_version.py).
 """
 
 from __future__ import annotations
+
+import logging
 
 import pytest
 from app.config import settings
@@ -124,6 +128,114 @@ async def test_latest_variable_vide_404(client, tmp_path, monkeypatch):
     # §5.3 : RELEASES_DIR absente/vide → dossier traité absent → 404.
     monkeypatch.setattr(settings, "RELEASES_DIR", "")
     assert (await client.get("/releases/latest")).status_code == 404
+
+
+# --- GET /releases/latest : sha256 par fichier compagnon (audit F1) -----------
+
+
+@pytest.mark.asyncio
+async def test_latest_sha256_compagnon_format_sha256sum(client, releases_dir):
+    # Compagnon <nom-du-paquet>-sha256.txt, format sha256sum : <hex64>  <nom>.
+    _pkg(releases_dir, "tapitask-v0.6.10-windows-x64.zip")
+    _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
+    (releases_dir / "tapitask-v0.6.10-windows-x64.zip-sha256.txt").write_text(
+        f"{'a' * 64}  tapitask-v0.6.10-windows-x64.zip\n", encoding="utf-8"
+    )
+    (releases_dir / "tapitask-v0.6.10-android.apk-sha256.txt").write_text(
+        f"{'b' * 64}  tapitask-v0.6.10-android.apk\n", encoding="utf-8"
+    )
+    body = (await client.get("/releases/latest")).json()
+    assert body["windows_sha256"] == "a" * 64
+    assert body["android_sha256"] == "b" * 64
+
+
+@pytest.mark.asyncio
+async def test_latest_sha256_hex_nu_accepte(client, releases_dir):
+    # Tolérance documentée (spec MD-2) : l'hex NU (ligne unique) passe le même
+    # parser. Pas de paquet Windows → windows_sha256 null.
+    _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
+    (releases_dir / "tapitask-v0.6.10-android.apk-sha256.txt").write_text(
+        f"{'c' * 64}\n", encoding="utf-8"
+    )
+    body = (await client.get("/releases/latest")).json()
+    assert body["android_sha256"] == "c" * 64
+    assert body["windows_sha256"] is None
+
+
+@pytest.mark.asyncio
+async def test_latest_sha256_majuscules_normalisees(client, releases_dir):
+    # Get-FileHash (Windows) sort du MAJUSCULE : le serveur normalise en
+    # minuscules — le client compare à l'hex Dart (minuscule).
+    _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
+    (releases_dir / "tapitask-v0.6.10-android.apk-sha256.txt").write_text(
+        f"{'D' * 64}  tapitask-v0.6.10-android.apk\n", encoding="utf-8"
+    )
+    body = (await client.get("/releases/latest")).json()
+    assert body["android_sha256"] == "d" * 64
+
+
+@pytest.mark.asyncio
+async def test_latest_sha256_absent_compagnon_null(client, releases_dir):
+    # Rétro-compat : les champs sont TOUJOURS présents ; compagnon absent →
+    # null (le client skippe la vérification — comportement actuel). Un
+    # compagnon orphelin (paquet absent) est ignoré.
+    _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
+    (releases_dir / "tapitask-v0.6.10-windows-x64.zip-sha256.txt").write_text(
+        f"{'e' * 64}  tapitask-v0.6.10-windows-x64.zip\n", encoding="utf-8"
+    )
+    body = (await client.get("/releases/latest")).json()
+    assert body["android_sha256"] is None
+    assert body["windows_sha256"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "corrompu",
+    [
+        b"",  # fichier vide
+        b"pas-un-sha\n",  # texte non hexa
+        b"a" * 63,  # hexa trop court
+        b"a" * 65,  # hexa trop long
+        b"\xff\xfe\x00blob",  # non décodable en utf-8
+    ],
+    ids=["vide", "texte", "hex63", "hex65", "binaire"],
+)
+async def test_latest_sha256_corrompu_null_plus_warn(
+    client, releases_dir, caplog, corrompu
+):
+    # Compagnon invalide → champ null + WARNING, JAMAIS de 500 : la réponse
+    # /latest reste valide (le client skippe la vérification).
+    _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
+    (releases_dir / "tapitask-v0.6.10-android.apk-sha256.txt").write_bytes(corrompu)
+    with caplog.at_level(logging.WARNING, logger="tapitask"):
+        r = await client.get("/releases/latest")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["version"] == "0.6.10"
+    assert body["android_sha256"] is None
+    warns = [
+        rec
+        for rec in caplog.records
+        if rec.levelno >= logging.WARNING and "sha256" in rec.getMessage()
+    ]
+    assert warns, "WARNING attendu sur le compagnon sha256 invalide"
+
+
+@pytest.mark.asyncio
+async def test_latest_shape_complet_retrocompat(client, releases_dir):
+    # Rétro-compat (audit F1) : /latest répond TOUJOURS les 6 mêmes clés —
+    # les 4 historiques + les 2 sha256 optionnels. Rien n'est retiré ; un
+    # client qui ignore des clés inconnues reste intact.
+    _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
+    body = (await client.get("/releases/latest")).json()
+    assert set(body) == {
+        "version",
+        "notes",
+        "windows_url",
+        "android_url",
+        "windows_sha256",
+        "android_sha256",
+    }
 
 
 # --- GET /releases/download/{fichier} -----------------------------------------

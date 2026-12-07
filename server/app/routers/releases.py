@@ -9,6 +9,7 @@ propre, sans erreur (§5.3).
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
@@ -29,6 +30,9 @@ _MEDIA_TYPES = {
     "windows-x64.zip": "application/zip",
     "android.apk": "application/vnd.android.package-archive",
 }
+# Audit F1 (2026-12-08) : hex sha256 — casse acceptée à la lecture, sortie
+# normalisée en minuscules (le client compare à l'hex Dart, minuscule).
+_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 
 
 def _packages() -> dict[tuple[int, int, int], dict[str, str]]:
@@ -62,10 +66,44 @@ def _download_url(name: str | None) -> str | None:
     return f"/releases/download/{name}" if name else None
 
 
+def _sha256(name: str | None) -> str | None:
+    """Somme sha256 d'un paquet via SON fichier compagnon
+    « <nom-du-paquet>-sha256.txt » (audit F1 2026-12-08, spec
+    2026-12-08-releases-sha256 MD-2) : contenu au format sha256sum
+    « <hex64>  <nom> », ou hex nu — seul le premier token compte, il doit
+    fullmatch 64 caractères hexa.
+
+    Le serveur ne calcule JAMAIS la somme (il sert le contenu file-injecté) :
+    paquet absent → None ; compagnon absent → None sans log (état normal — le
+    client skippe alors sa vérification, comportement actuel) ; compagnon
+    illisible/corrompu → None + WARNING, jamais d'erreur 500 (MD-3).
+
+    Pas de traversal : <name> vient de _PACKAGE_RE.fullmatch (ni « / », ni
+    « .. » possibles dans la valeur)."""
+    if name is None:
+        return None
+    path = Path(settings.RELEASES_DIR) / f"{name}-sha256.txt"
+    if not path.is_file():
+        return None
+    try:
+        token = path.read_text(encoding="utf-8").split()[0]
+    except (OSError, UnicodeDecodeError, IndexError):
+        token = ""
+    if _SHA256_RE.fullmatch(token) is None:
+        logging.getLogger("tapitask").warning(
+            "releases: fichier compagnon sha256 illisible ou invalide, ignoré : %s",
+            path.name,
+        )
+        return None
+    return token.lower()
+
+
 @router.get("/latest")
 async def latest_release():
     """§5.1 : version la plus récente publiée sur ce serveur, ses notes
-    (texte brut) et les URLs de ses paquets (null si absent)."""
+    (texte brut) et les URLs de ses paquets (null si absent). Champs sha256
+    optionnels (audit F1) : somme du fichier compagnon de chaque paquet,
+    null si le compagnon est absent ou invalide."""
     packages = _packages()
     if not packages:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No releases published")
@@ -83,11 +121,15 @@ async def latest_release():
         )
     except (OSError, UnicodeDecodeError):
         notes = ""
+    windows = files.get("windows-x64.zip")
+    android = files.get("android.apk")
     return {
         "version": canonical,
         "notes": notes,
-        "windows_url": _download_url(files.get("windows-x64.zip")),
-        "android_url": _download_url(files.get("android.apk")),
+        "windows_url": _download_url(windows),
+        "android_url": _download_url(android),
+        "windows_sha256": _sha256(windows),
+        "android_sha256": _sha256(android),
     }
 
 

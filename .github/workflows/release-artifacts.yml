@@ -39,11 +39,27 @@ jobs:
         working-directory: app/build/windows/x64/runner/Release
         run: Compress-Archive -Path . -DestinationPath "..\tapitask-${{ github.ref_name }}-windows-x64.zip"
 
+      - name: Fichier compagnon sha256 (vérification côté client)
+        working-directory: app/build/windows/x64/runner
+        # sha256sum n'existe pas sur windows-latest → Get-FileHash ; sortie
+        # au MÊME format sha256sum : <hex64 minuscules>  <nom> + LF final.
+        # Le serveur publie ce compagnon sur /releases/latest (audit F1) ;
+        # le transfert vers RELEASES_DIR est manuel (opérationnel, hors repo).
+        run: |
+          $zip = "tapitask-${{ github.ref_name }}-windows-x64.zip"
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Get-Location) "$zip-sha256.txt"),
+            "$hash  $zip`n"
+          )
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: tapitask-${{ github.ref_name }}-windows-x64.zip
-          path: app/build/windows/x64/runner/tapitask-${{ github.ref_name }}-windows-x64.zip
+          path: |
+            app/build/windows/x64/runner/tapitask-${{ github.ref_name }}-windows-x64.zip
+            app/build/windows/x64/runner/tapitask-${{ github.ref_name }}-windows-x64.zip-sha256.txt
 
   android:
     runs-on: ubuntu-26.04
@@ -76,11 +92,21 @@ jobs:
         working-directory: app
         run: mv build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/tapitask-${{ github.ref_name }}-android.apk"
 
+      - name: Fichier compagnon sha256 (vérification côté client)
+        working-directory: app/build/app/outputs/flutter-apk
+        # Format sha256sum : <hex64>  <nom>. Le serveur publie ce compagnon
+        # sur /releases/latest (audit F1) ; transfert vers RELEASES_DIR manuel.
+        run: |
+          apk="tapitask-${{ github.ref_name }}-android.apk"
+          sha256sum "$apk" > "$apk-sha256.txt"
+
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: tapitask-${{ github.ref_name }}-android.apk
-          path: app/build/app/outputs/flutter-apk/tapitask-${{ github.ref_name }}-android.apk
+          path: |
+            app/build/app/outputs/flutter-apk/tapitask-${{ github.ref_name }}-android.apk
+            app/build/app/outputs/flutter-apk/tapitask-${{ github.ref_name }}-android.apk-sha256.txt
 
   publish:
     needs: [windows, android]
@@ -97,3 +123,4 @@ jobs:
           files: |
             artifacts/**/*.zip
             artifacts/**/*.apk
+            artifacts/**/*-sha256.txt

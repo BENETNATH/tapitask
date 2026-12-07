@@ -56,7 +56,9 @@ compose → même volume `pgdata`, les données sont conservées), avec le **mê
 
 `RELEASES_DIR` dans `.env` = dossier hôte où le serveur expose les **paquets de
 l'application cliente** (`tapitask-vX.Y.Z-windows-x64.zip`, `tapitask-vX.Y.Z-android.apk`,
-`X.Y.Z-notes.txt` optionnel), monté en lecture seule dans le conteneur api. Les apps
+`X.Y.Z-notes.txt` optionnel, `<nom-du-paquet>-sha256.txt` optionnel — la somme de
+contrôle que le serveur publie sur `/releases/latest` pour que les apps vérifient
+l'intégrité du téléchargement), monté en lecture seule dans le conteneur api. Les apps
 installées vérifient au démarrage : ton serveur si les paquets y sont, sinon **repli
 automatique sur les releases GitHub**.
 
