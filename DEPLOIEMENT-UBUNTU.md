@@ -85,6 +85,7 @@ server {
 - TLS intégré si tu préfères : `bash scripts/compose-up.sh --profile caddy` (Caddy + Let's Encrypt)
 - Webapp : `bash scripts/compose-up.sh --profile web` (nginx sert `app/build/web`)
 - `CORS_ORIGINS` doit contenir l'origine HTTPS de ton proxy
+- Instance publique exposée sur Internet : `DISABLE_REGISTRATION=1` dans `.env` → `POST /auth/register` répond 403 « L'inscription est désactivée sur cette instance. ». Avec `SMTP_ENABLED=0` (défaut), l'inscription délivre directement un jeton (vérification d'email contournée) : sans ce flag, n'importe quel visiteur peut créer un compte.
 
 ## Options avancées (.env)
 
@@ -217,6 +218,8 @@ nginx sert le dossier `app/build/web`.
 ```bash
 cd app
 flutter build web --release
+# optionnel : --dart-define=SERVER_URL=https://… pour forcer l'URL du serveur
+# (défaut web : l'origine de la page = le serveur)
 # le résultat est dans app/build/web — transférez-le sur le serveur
 # (rsync : rsync -a app/build/web/ serveur:~/tapitask/app/build/web/)
 ```
@@ -237,7 +240,7 @@ pointez `/` sur `WEB_PORT` (ex. nginx : `location / { proxy_pass http://127.0.0.
 et gardez `/api`, `/docs`, `/ws` sur `API_PORT`. Dans ce cas mettez
 `CORS_ORIGINS=https://tapitask.mondomaine.fr` dans le `.env` et `bash scripts/compose-up.sh`.
 
-(l'URL de l'API est configurable dans l'écran de login de l'app, et `CORS_ORIGINS` du `.env` doit inclure le domaine)
+(sur web, l'URL du serveur est pré-remplie avec l'origine de la page — le champ « URL du serveur » de l'écran de login reste éditable ; `CORS_ORIGINS` du `.env` doit inclure le domaine)
 
 ## 5. Premier compte + partage
 

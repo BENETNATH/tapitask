@@ -31,6 +31,8 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Instance publique : fermeture de l'inscription (403 sur /auth/register).
+      DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-0}
       # --- Email (invitations, partages, notifications) ---
       SMTP_ENABLED: ${SMTP_ENABLED:-0}
       SMTP_HOST: ${SMTP_HOST:-}

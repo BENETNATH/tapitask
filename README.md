@@ -134,7 +134,10 @@ sur l'écran d'accueil. Le keystore de signature est
 ```bash
 cd app && flutter build web --release
 # => app/build/web
+# optionnel : --dart-define=SERVER_URL=https://… (défaut web : origine de la page)
 ```
+
+Sur web, l'URL du serveur est déduite de l'origine de la page (reverse proxy servant la webapp et l'API sous le même domaine) : le champ « URL du serveur » de l'écran de connexion est pré-rempli et reste éditable — une URL enregistrée par une connexion précédente prime. Au boot, l'app exige une session restaurée : sans elle, l'écran de connexion s'affiche dès le premier écran (pas d'accueil anonyme).
 
 Persistence locale web (SQLite WASM) : servir `sqlite3.wasm` avec `Content-Type: application/wasm` (nginx : `types { application/wasm wasm; }`), et ajouter l'origine web à `CORS_ORIGINS` du serveur. Headers COOP/COEP optionnels (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`) pour la persistance performante (FileSystem Access API) — sans eux drift bascule sur IndexedDB (fonctionnel, plus lent).
 

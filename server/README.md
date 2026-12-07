@@ -8,7 +8,7 @@ Tests sur SQLite (aiosqlite).
 
 | Méthode | Chemin | Rôle |
 |---|---|---|
-| POST | `/auth/register` | Créer un compte (Argon2id) |
+| POST | `/auth/register` | Créer un compte (Argon2id) ; 403 si `DISABLE_REGISTRATION` |
 | POST | `/auth/login` | Connexion → access + refresh |
 | POST | `/auth/refresh` | Rotation du refresh token |
 | GET | `/auth/me` | Profil courant |
@@ -28,6 +28,14 @@ Tests sur SQLite (aiosqlite).
 | GET | `/admin/audit` | Journal d'audit (admin, ≤1000 entrées) |
 
 Documentation interactive : `/docs` (Swagger), spec : `/openapi.json`.
+
+## Variables d'environnement
+
+| Variable | Défaut | Comportement |
+|---|---|---|
+| `DISABLE_REGISTRATION` | `0` (faux) | `1`/`true`/`yes` → `POST /auth/register` répond 403 « L'inscription est désactivée sur cette instance. » (l'app affiche le message du serveur). À activer sur une instance publique. |
+
+Liste complète et commentée des variables : [`.env.example`](../.env.example) à la racine du dépôt.
 
 ## Développement local
 
