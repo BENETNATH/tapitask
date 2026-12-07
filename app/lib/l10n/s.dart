@@ -263,6 +263,14 @@ class S {
     "passwordOrTotpInvalid": "Mot de passe ou code 2FA incorrect",
     "emailAlreadyUsed": "Cet email est déjà utilisé",
     "emailVerifyUnavailable": "Vérification email indisponible sur ce serveur",
+    // --- changement de mot de passe (spec 2026-12-07) ---
+    "changePassword": "Changer le mot de passe",
+    "confirmPassword": "Confirmer le nouveau mot de passe",
+    "passwordMismatch": "Les deux mots de passe ne correspondent pas",
+    "currentPasswordWrong": "Mot de passe actuel incorrect",
+    "newPasswordInvalid":
+        "Nouveau mot de passe invalide — 10 à 128 caractères, différent de l'actuel",
+    "passwordChanged": "Mot de passe changé",
     // --- récurrence / dates (libellés) ---
     "monday": "lundi",
     "sunday": "dimanche",
@@ -529,6 +537,14 @@ class S {
     "passwordOrTotpInvalid": "Wrong password or 2FA code",
     "emailAlreadyUsed": "This email is already in use",
     "emailVerifyUnavailable": "Email verification unavailable on this server",
+    // --- change password (spec 2026-12-07) ---
+    "changePassword": "Change password",
+    "confirmPassword": "Confirm new password",
+    "passwordMismatch": "Passwords do not match",
+    "currentPasswordWrong": "Wrong current password",
+    "newPasswordInvalid":
+        "Invalid new password — 10-128 characters, different from the current one",
+    "passwordChanged": "Password changed",
     "monday": "Monday",
     "sunday": "Sunday",
     "addButton": "Add",
@@ -791,6 +807,14 @@ class S {
   static String get passwordOrTotpInvalid => t("passwordOrTotpInvalid");
   static String get emailAlreadyUsed => t("emailAlreadyUsed");
   static String get emailVerifyUnavailable => t("emailVerifyUnavailable");
+
+  // --- changement de mot de passe (spec 2026-12-07) ---
+  static String get changePassword => t("changePassword");
+  static String get confirmPassword => t("confirmPassword");
+  static String get passwordMismatch => t("passwordMismatch");
+  static String get currentPasswordWrong => t("currentPasswordWrong");
+  static String get newPasswordInvalid => t("newPasswordInvalid");
+  static String get passwordChanged => t("passwordChanged");
 
   // --- import/export (spec 2026-11-25, D-7) ---
   static String get importExport => t("importExport");

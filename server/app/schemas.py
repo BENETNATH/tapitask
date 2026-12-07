@@ -23,6 +23,12 @@ def _no_null_bytes(v: str) -> str:
     return v
 
 
+# Blacklist « trop courants » — source unique partagée par register
+# (RegisterIn, via pydantic → 422) et /auth/change-password (l'endpoint
+# répond 400 avec un détail explicite ; spec 2026-12-07 MD-3).
+COMMON_PASSWORDS = ("password123", "motdepasse123")
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=10, max_length=128)
@@ -30,9 +36,17 @@ class RegisterIn(BaseModel):
     @field_validator("password")
     @classmethod
     def strong(cls, v: str) -> str:
-        if v.lower() in ("password123", "motdepasse123"):
+        if v.lower() in COMMON_PASSWORDS:
             raise ValueError("password too common")
         return v
+
+
+class ChangePasswordIn(BaseModel):
+    # Robustesse du nouveau mot de passe (10–128 + COMMON_PASSWORDS) :
+    # vérifiée par l'endpoint (400 + détail FR), pas par pydantic — même
+    # règle que RegisterIn, mécanisme adapté (spec 2026-12-07 MD-3).
+    current_password: str
+    new_password: str
 
 
 class ChangeEmailIn(BaseModel):

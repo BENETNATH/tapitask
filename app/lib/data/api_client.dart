@@ -205,6 +205,30 @@ class ApiClient {
     });
   }
 
+  /// Spec 2026-12-07 : changement de mot de passe — le serveur révoque
+  /// TOUS les refresh tokens du compte et renvoie de nouveaux tokens pour
+  /// la session courante (comme login) : persistés ici, même chemin que
+  /// login. Défense : 200 SANS tokens (serveur plus ancien) → session
+  /// courante révoquée, tokens nuls + onSessionExpired (C2.7), comme un
+  /// refresh 401.
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    final r = await post("/auth/change-password", {
+      "current_password": currentPassword,
+      "new_password": newPassword,
+    });
+    final token = r["access_token"];
+    if (token == null || token.toString().isEmpty) {
+      accessToken = null;
+      refreshTokenValue = null;
+      await persist();
+      onSessionExpired?.call();
+      return;
+    }
+    accessToken = token.toString();
+    refreshTokenValue = r["refresh_token"]?.toString();
+    await persist();
+  }
+
   /// Colle le code de vérification d'un changement d'email en attente.
   Future<void> verifyEmail(String token) async {
     await post("/auth/verify-email", {"token": token});

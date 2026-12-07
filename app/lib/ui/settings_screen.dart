@@ -296,6 +296,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _EmailDialog(state: widget.state, pending: widget.state.pendingEmail != null),
       );
 
+  /// Changement de mot de passe (spec 2026-12-07) : dialogue 3 champs
+  /// (actuel, nouveau, confirmation). Succès → les nouveaux tokens sont
+  /// déjà persistés par ApiClient.changePassword + snackbar ; 401/400 →
+  /// message dédié dans le dialogue.
+  Future<void> _showChangePasswordDialog() => showDialog<void>(
+        context: context,
+        builder: (context) => _ChangePasswordDialog(state: widget.state),
+      );
+
   /// Aides des réglages : tapable sur Android (Tooltip seul = long-press).
   Future<void> _showInfo(String title, String text) => showDialog<void>(
         context: context,
@@ -591,6 +600,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ? S.emailChangePending
                               : null),
                       _divider(),
+                      // Spec 2026-12-07 : changement de mot de passe
+                      // self-service (POST /auth/change-password).
+                      _tapRow(S.changePassword, "", _showChangePasswordDialog),
+                      _divider(),
                       _tapRow(
                           S.accountAndServer,
                           s.api.baseUrl.isEmpty
@@ -758,6 +771,118 @@ class _EmailDialogState extends State<_EmailDialog> {
               ),
             ],
           ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_error!,
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: Theme.of(context).colorScheme.error)),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(S.cancel)),
+        FilledButton(
+            onPressed: _busy ? null : _submit, child: Text(S.ok)),
+      ],
+    );
+  }
+}
+
+/// Dialogue changement de mot de passe (spec 2026-12-07) : actuel +
+/// nouveau + confirmation. Le serveur révoque tous les refresh tokens et
+/// renvoie de nouveaux tokens pour la session courante — persistés par
+/// [ApiClient.changePassword] avant le retour ici. 401 = actuel faux,
+/// 400 = nouveau rejeté (règle register). Erreurs affichées dans le
+/// dialogue (même pattern que [_EmailDialog]).
+class _ChangePasswordDialog extends StatefulWidget {
+  final AppState state;
+  const _ChangePasswordDialog({required this.state});
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final _current = TextEditingController();
+  final _new = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _new.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_new.text != _confirm.text) {
+      setState(() => _error = S.passwordMismatch);
+      return;
+    }
+    _busy = true;
+    // Capture avant le premier await : le contexte meurt au pop.
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.state.api.changePassword(_current.text, _new.text);
+      if (!mounted) return;
+      nav.pop();
+      if (widget.state.api.accessToken == null) {
+        // Défense (spec MD-6) : le serveur n'a pas renvoyé de tokens —
+        // session courante révoquée (onSessionExpired déjà tiré) → retour
+        // login, comme _logout.
+        nav.pushNamedAndRemoveUntil("/login", (route) => false);
+        return;
+      }
+      messenger.showSnackBar(
+          SnackBar(content: Text(S.passwordChanged)));
+    } on ApiException catch (e) {
+      _error = switch (e.status) {
+        401 => S.currentPasswordWrong,
+        400 => S.newPasswordInvalid,
+        _ => S.loginFailed(e),
+      };
+    } catch (e) {
+      _error = S.loginFailed(e);
+    } finally {
+      _busy = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(S.changePassword),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _current,
+            autofocus: true,
+            obscureText: true,
+            decoration: InputDecoration(labelText: S.currentPassword),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _new,
+            obscureText: true,
+            decoration: InputDecoration(labelText: S.newPassword),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _confirm,
+            obscureText: true,
+            decoration: InputDecoration(labelText: S.confirmPassword),
+          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

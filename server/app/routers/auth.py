@@ -17,7 +17,9 @@ from ..deps import Principal, RateLimiter, client_key, get_principal
 from ..events import hub
 from ..models import RefreshToken, User, utcnow
 from ..schemas import (
+    COMMON_PASSWORDS,
     ChangeEmailIn,
+    ChangePasswordIn,
     LoginIn,
     RefreshIn,
     RegisterIn,
@@ -433,6 +435,49 @@ async def change_email(
     await session.commit()
     _spawn_auth_email(_send_change_email(new_email, token))
     return None
+
+
+@router.post("/change-password", response_model=TokenOut)
+async def change_password(
+    data: ChangePasswordIn,
+    principal: Principal = Depends(get_principal),
+    session: AsyncSession = Depends(get_session),
+):
+    """Changement de mot de passe self-service (spec 2026-12-07 MD-1/MD-2).
+
+    MD-2 : TOUS les refresh tokens du compte sont révoqués (y compris la
+    session courante) puis de NOUVEAUX tokens sont émis pour elle — les
+    autres appareils doivent se reconnecter, celui-ci continue sans
+    interruption. Le commit (hash + révocation + nouveau refresh) est
+    atomique : `_issue_tokens` committe l'ensemble."""
+    result = await session.execute(select(User).where(User.id == principal.user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
+    # Mot de passe actuel D'ABORD (même ordre que change-email, audit lot
+    # T) : un current faux ne doit rien reveler sur le nouveau. 401
+    # générique — même détail que le login, pas d'oracle.
+    if not verify_password(user.password_hash, data.current_password):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
+    if data.new_password == data.current_password:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Le nouveau mot de passe doit être différent de l'actuel",
+        )
+    # Même règle que register (RegisterIn : 10–128 caractères + blacklist
+    # commune) — ici en 400 avec détail explicite (spec MD-3).
+    if not 10 <= len(data.new_password) <= 128:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Le nouveau mot de passe doit contenir entre 10 et 128 caractères",
+        )
+    if data.new_password.lower() in COMMON_PASSWORDS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mot de passe trop courant")
+    user.password_hash = hash_password(data.new_password)
+    await session.execute(
+        update(RefreshToken).where(RefreshToken.user_id == user.id).values(revoked=True)
+    )
+    return await _issue_tokens(session, user)
 
 
 @router.post("/totp/setup", response_model=TotpSetupOut)
