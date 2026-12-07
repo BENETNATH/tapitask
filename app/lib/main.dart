@@ -217,6 +217,44 @@ class _InsecureServerBanner extends StatelessWidget {
   }
 }
 
+/// Spec 2026-12-07 §1 : gate d'authentification STRICT au boot —
+/// HomeScreen uniquement si une session (token restauré) existe, sinon
+/// LoginScreen (pas de mode hors-ligne anonyme au premier boot). Le gate
+/// écoute [AppState] : un refresh 401 (tokens nuls par ApiClient +
+/// notification handleSessionExpired) le fait basculer vers login sans
+/// framework de routage ajouté.
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_onStateChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    return widget.state.api.accessToken != null
+        ? HomeScreen(state: widget.state)
+        : LoginScreen(state: widget.state);
+  }
+}
+
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await appState.init();
@@ -428,8 +466,10 @@ class _ChecklistsAppState extends State<ChecklistsApp>
           child: child ?? const SizedBox.shrink()),
       // home: au lieu de initialRoute — le fallback "/" du moteur résout
       // toujours, quelle que soit l'initial route envoyée (launcher "/",
-      // widget "tapitask://home" / "tapitask://quickadd/<id>").
-      home: HomeScreen(state: appState),
+      // widget "tapitask://home" / "tapitask://quickadd/<id>"). Le gate
+      // (spec 2026-12-07 §1) résout HomeScreen ou LoginScreen selon la
+      // session restaurée.
+      home: AuthGate(state: appState),
       routes: appRoutes,
     );
   }

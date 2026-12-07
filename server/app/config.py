@@ -33,6 +33,14 @@ class Settings:
     ADMIN_EMAIL: str = os.environ.get("ADMIN_EMAIL", "")
     ADMIN_PASSWORD: str = os.environ.get("ADMIN_PASSWORD", "")
 
+    # --- Instance publique (spec 2026-12-07 §3) ---
+    # Ferme POST /auth/register (403). Défaut false : compat solo selfhost
+    # inchangée ; l'activation (DISABLE_REGISTRATION=true) se fait côté
+    # stack Docker. Valeurs truthy : 1 / true / yes (insensible à la casse).
+    DISABLE_REGISTRATION: bool = os.environ.get(
+        "DISABLE_REGISTRATION", "0"
+    ).strip().lower() in ("1", "true", "yes")
+
     # --- Email verification (optional) ---
     SMTP_ENABLED: bool = os.environ.get("SMTP_ENABLED", "0") == "1"
     SMTP_HOST: str = os.environ.get("SMTP_HOST", "")

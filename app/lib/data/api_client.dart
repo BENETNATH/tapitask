@@ -21,6 +21,27 @@ class EmailVerificationRequired implements Exception {
   String toString() => "Email verification required";
 }
 
+/// Spec 2026-12-07 §2 : défaut de l'URL serveur — le define de build
+/// (`--dart-define=SERVER_URL`) l'emporte, sinon l'origine de la page sur
+/// web (= le serveur dans un déploiement NPM/Cloudflare-Tunnel type), sinon
+/// vide (mobile : le champ reste à saisir, comportement inchangé).
+String resolveDefaultServerUrl({
+  required String define,
+  required bool isWeb,
+  required String origin,
+}) {
+  if (define.isNotEmpty) return define;
+  if (isWeb) return origin;
+  return "";
+}
+
+/// Valeur effective au boot (sans saisie utilisateur ni URL persistée).
+String defaultServerUrl() => resolveDefaultServerUrl(
+      define: const String.fromEnvironment("SERVER_URL"),
+      isWeb: kIsWeb,
+      origin: kIsWeb ? Uri.base.origin : "",
+    );
+
 class ApiClient {
   String baseUrl;
   String? accessToken;
@@ -66,7 +87,9 @@ class ApiClient {
 
   static Future<ApiClient> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final url = prefs.getString("server_url") ?? "";
+    // URL persistée (ce qui a servi à la connexion) sinon le défaut résolu
+    // (spec 2026-12-07 §2 : origine de la page sur web).
+    final url = prefs.getString("server_url") ?? defaultServerUrl();
     final client = ApiClient(url);
     try {
       client.accessToken = await _loadToken(prefs, key: "access_token");

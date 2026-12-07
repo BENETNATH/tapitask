@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -129,6 +130,9 @@ _REGISTER_UNIFORM_MESSAGE = (
     "Si ce compte existe, un email de vérification a été (re)envoyé."
 )
 
+# Spec 2026-12-07 §3 : inscription fermable sur une instance publique.
+_REGISTER_DISABLED_MESSAGE = "L'inscription est désactivée sur cette instance."
+
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 async def register(
@@ -136,6 +140,13 @@ async def register(
     data: RegisterIn,
     session: AsyncSession = Depends(get_session),
 ):
+    if settings.DISABLE_REGISTRATION:
+        # INFO avec la clé client (style _register_failed_login) — ni email
+        # ni header versé dans le log.
+        logging.getLogger("tapitask").info(
+            "register refused (DISABLE_REGISTRATION) key=%s", client_key(request)
+        )
+        raise HTTPException(status.HTTP_403_FORBIDDEN, _REGISTER_DISABLED_MESSAGE)
     await _register_limiter.check(f"reg:{client_key(request)}")
     email = data.email.lower()
     existing = (

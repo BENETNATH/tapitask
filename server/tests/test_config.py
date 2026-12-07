@@ -11,6 +11,8 @@ import os
 import subprocess
 import sys
 
+import pytest
+
 SERVER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -96,3 +98,53 @@ def test_cors_origins_csv_stripped():
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "['http://a.com', 'http://b.com']", r.stdout
+
+
+def _print_disable_registration(
+    extra_env: dict[str, str],
+) -> subprocess.CompletedProcess:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("JWT_SECRET", "TEST_ENV", "DISABLE_REGISTRATION")
+    }
+    env.update(extra_env)
+    env["PYTHONPATH"] = SERVER_DIR
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import app.config as c; print(c.settings.DISABLE_REGISTRATION)",
+        ],
+        cwd=SERVER_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_disable_registration_default_false():
+    """Spec 2026-12-07 §3 : défaut false (compat solo selfhost inchangée)."""
+    r = _print_disable_registration({"JWT_SECRET": "a" * 32})
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "False", r.stdout
+
+
+@pytest.mark.parametrize("value", ["1", "true", "True", "TRUE", "yes", "Yes"])
+def test_disable_registration_truthy_values(value):
+    """Spec 2026-12-07 §3 : valeurs truthy true/1/yes (l'activation Docker
+    prévue par la spec utilise « true »)."""
+    r = _print_disable_registration(
+        {"JWT_SECRET": "a" * 32, "DISABLE_REGISTRATION": value}
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "True", r.stdout
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", ""])
+def test_disable_registration_falsy_values(value):
+    r = _print_disable_registration(
+        {"JWT_SECRET": "a" * 32, "DISABLE_REGISTRATION": value}
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "False", r.stdout
