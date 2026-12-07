@@ -16,3 +16,5 @@ specs/mockups/
 # Paquets de mise à jour servis par /releases (spec 2026-12-06 §5) : le compose
 # de prod crée ./releases par défaut ; ce sont des binaires, jamais commités.
 releases/
+audit-findings/
+app/mockups/
