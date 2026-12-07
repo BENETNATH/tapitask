@@ -48,6 +48,18 @@ class AppState extends ChangeNotifier {
   /// ChecklistsApp en post-frameCallback, desktop uniquement.
   UpdateInfo? pendingBootUpdate;
 
+  /// Badge « Mise à jour requise » (spec 2026-11-27, AM-4) : résultat du
+  /// check de boot — posé quand `info.latest.isNotEmpty` (GitHub/serveur a
+  /// répondu, y compris serveur-seul, y compris web), null sinon (neutre /
+  /// échec réseau → pas de badge). Rôle distinct de [pendingBootUpdate]
+  /// (proposition boot du lot D) et de [updates] (contrôleur du flux client).
+  UpdateInfo? updateInfo;
+
+  void setUpdateInfo(UpdateInfo? info) {
+    updateInfo = info;
+    notifyListeners();
+  }
+
   /// Spec 2026-12-06 §6-§10 : orchestration des mises à jour (proposition
   /// au boot, téléchargement en arrière-plan, repère « prête »,
   /// installation). Créé à la première utilisation — les tests qui

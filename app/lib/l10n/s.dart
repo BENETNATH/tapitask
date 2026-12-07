@@ -62,6 +62,8 @@ class S {
     "emptyList": "Liste vide",
     "listTitleFallback": "Liste",
     "createOneBelow": "Créez-en une avec le bouton ci-dessous",
+    // --- badge « mise à jour » (spec 2026-11-27, MD-5 : menu ⋮) ---
+    "moreActions": "Plus d'actions",
     "search": "Rechercher (Ctrl+F)",
     "searchHint": "Rechercher dans toutes les listes…",
     "searchMinChars": "Tape au moins 2 caractères…",
@@ -337,6 +339,8 @@ class S {
     "emptyList": "Empty list",
     "listTitleFallback": "List",
     "createOneBelow": "Create one with the button below",
+    // --- update badge (spec 2026-11-27, MD-5 : ⋮ menu) ---
+    "moreActions": "More actions",
     "search": "Search (Ctrl+F)",
     "searchHint": "Search all lists…",
     "searchMinChars": "Type at least 2 characters…",
@@ -610,6 +614,7 @@ class S {
   static String get emptyList => t("emptyList");
   static String get listTitleFallback => t("listTitleFallback");
   static String get createOneBelow => t("createOneBelow");
+  static String get moreActions => t("moreActions");
   static String get search => t("search");
   static String get searchHint => t("searchHint");
   static String get searchMinChars => t("searchMinChars");
@@ -869,6 +874,15 @@ class S {
   static String installingTitle(String version) => locale == "en"
       ? "Installing Tapitask $version…"
       : "Installation de Tapitask $version…";
+
+  // --- badge « mise à jour » au boot (spec 2026-11-27, MD-2) : lignes du
+  // tooltip, une par côté en retard.
+  static String badgeServerUpdate(String from, String to) => locale == "en"
+      ? "Server update: v$from → v$to"
+      : "Serveur à mettre à jour : v$from → v$to";
+  static String badgeClientUpdate(String from, String to) => locale == "en"
+      ? "App update: v$from → v$to"
+      : "App à mettre à jour : v$from → v$to";
 
   /// Taille lisible (panneau de progression, état 2) : « 24 Mo » / « 24 MB ».
   static String formatSize(int bytes) {

@@ -2,6 +2,7 @@ import "package:flutter/services.dart";
 import "package:material_ui/material_ui.dart";
 
 import "../data/database.dart";
+import "../data/update_service.dart";
 import "../state/app_state.dart";
 import "admin_screen.dart";
 import "due_format.dart";
@@ -11,6 +12,8 @@ import "list_dialogs.dart";
 import "list_screen.dart";
 import "search_screen.dart";
 import "share_screen.dart";
+import "update_badge.dart";
+import "update_dialog.dart";
 import "../l10n/s.dart";
 
 class HomeScreen extends StatefulWidget {
@@ -335,6 +338,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final scheme = Theme.of(context).colorScheme;
+    // Badge « Mise à jour requise » (spec 2026-11-27) : résultat du check de
+    // boot uniquement (MD-4) — null = aucune surface.
+    final updateInfo = state.updateInfo;
+    final badge = updateBadge(updateInfo);
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyN, control: true):
@@ -362,19 +369,47 @@ class _HomeScreenState extends State<HomeScreen> {
               tooltip: S.today,
               onPressed: () => Navigator.pushNamed(context, "/today"),
             ),
-            IconButton(
-              icon: const Icon(Icons.calendar_month_outlined),
-              tooltip: S.calendar,
-              onPressed: () => Navigator.pushNamed(context, "/calendar"),
-            ),
-            IconButton(
-              icon: const Icon(Icons.search),
-              tooltip: S.search,
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => SearchScreen(state: state)),
-              ),
+            // MD-5 (spec 2026-11-27, mesuré 2026-12-07) : à 320 logiques,
+            // badge + 7 actions (pire cas admin, 48 px chacune) →
+            // RenderFlex overflow de 16 px. Le menu ⋮ absorbe search +
+            // calendar (les 2 actions les moins critiques), conservant
+            // checklist, today, [admin], badge, settings (marge 32 px).
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              tooltip: S.moreActions,
+              onSelected: (action) {
+                switch (action) {
+                  case "calendar":
+                    Navigator.pushNamed(context, "/calendar");
+                    break;
+                  case "search":
+                    Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => SearchScreen(state: state)));
+                    break;
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: "calendar",
+                  child: Row(children: [
+                    Icon(Icons.calendar_month_outlined),
+                    SizedBox(width: 12),
+                    Flexible(
+                        child: Text(S.calendar,
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+                PopupMenuItem(
+                  value: "search",
+                  child: Row(children: [
+                    Icon(Icons.search),
+                    SizedBox(width: 12),
+                    Flexible(
+                        child: Text(S.search,
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
+              ],
             ),
             if (widget.state.isAdmin)
               IconButton(
@@ -386,6 +421,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (_) => AdminScreen(state: widget.state)),
                 ),
               ),
+            // Badge « Mise à jour requise » (MD-1/AM-5) : AVANT settings,
+            // APRÈS [admin].
+            if (badge != null && updateInfo != null)
+              _updateBadgeAction(updateInfo, badge),
             IconButton(
               icon: const Icon(Icons.settings_outlined),
               tooltip: S.settings,
@@ -430,6 +469,27 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  /// Badge « Mise à jour requise » (spec 2026-11-27, MD-1/MD-2) : icône +
+  /// tooltip tapable (même pattern que les aides des réglages : Tooltip +
+  /// InkWell — hover desktop = tooltip, tap = action). Le tap ouvre
+  /// l'UpdateDialog EXISTANT en mode legacy (AM-2 : onDownload null, jamais
+  /// en proposition — pas de conflit avec le flux du lot D).
+  Widget _updateBadgeAction(UpdateInfo info, UpdateBadge badge) => Tooltip(
+        message: badge.lines.join("\n"),
+        preferBelow: false,
+        child: InkWell(
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (_) => UpdateDialog(info: info),
+          ),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(child: Icon(badge.icon, size: 24)),
+          ),
+        ),
+      );
 
   Widget _folderListView(List<LocalList> lists) {
     final children = <Widget>[];

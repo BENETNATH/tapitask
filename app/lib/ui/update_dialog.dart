@@ -1,5 +1,6 @@
 import "package:flutter/foundation.dart";
 import "package:material_ui/material_ui.dart";
+import "package:url_launcher/url_launcher.dart";
 
 import "../data/update_service.dart";
 import "../l10n/s.dart";
@@ -8,8 +9,10 @@ import "../platform/update_opener_web.dart"
 
 /// Dialog compact « Mises à jour » (spec §B.4).
 /// - « App {appVersion} » + (si dispo) « {latest} disponible — {notes} »
-///   + bouton « Mettre à jour » (Windows §B.5 / Android §B.6 ; sur web,
-///   lien cliquable vers la page release — sans url_launcher).
+///   + bouton « Mettre à jour » (Windows §B.5 / Android §B.6).
+/// - Mode legacy : bouton « Ouvrir la page release » sur TOUTES les
+///   plateformes hors web (AM-3, spec 2026-11-27 v2 : url_launcher ; le
+///   chemin web garde le lien openReleasePage).
 /// - « Serveur {serverVersion} » + (si requis) « mise à jour serveur
 ///   requise » (texte, pas d'action : le serveur se met à jour sur l'infra).
 ///
@@ -100,6 +103,20 @@ class _UpdateDialogState extends State<UpdateDialog> {
     );
   }
 
+  /// AM-3 (spec 2026-11-27 v2) : « Ouvrir la page release » en mode legacy,
+  /// hors web (le chemin web garde [openReleasePage]). Échec de launchUrl
+  /// (schéma non géré, retour false ou exception) → texte d'erreur dans le
+  /// dialog via le champ [_error] existant.
+  Future<void> _openReleasePage() async {
+    try {
+      final ok = await launchUrl(Uri.parse(kReleasePageUrl),
+          mode: LaunchMode.externalApplication);
+      if (!ok && mounted) setState(() => _error = kReleasePageUrl);
+    } catch (e) {
+      if (mounted) setState(() => _error = "$e");
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // Spec 2026-12-06 §6 état 1 : mode proposition (boot).
@@ -129,7 +146,20 @@ class _UpdateDialogState extends State<UpdateDialog> {
         ],
       ),
       actions: [
+        // AM-3 (spec 2026-11-27 v2) : ordre legacy = [Mettre à jour si
+        // clientAvailable non-web] [Ouvrir la page release] [Fermer].
+        // Le mode proposition (ci-dessus) est inchangé.
+        if (!kIsWeb && widget.info.clientAvailable)
+          // C1.5 : bouton désactivé + spinner pendant le téléchargement.
+          TextButton(
+              onPressed: _updating ? null : _runUpdate,
+              child: _updating
+                  ? const SizedBox(
+                      width: 16, height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(S.updateButton)),
         if (kIsWeb)
+          // Chemin web : inchangé (MD-3 — openReleasePage, pas d'installer).
           GestureDetector(
             onTap: () => openReleasePage(kReleasePageUrl),
             child: Text(
@@ -139,15 +169,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   decoration: TextDecoration.underline),
             ),
           )
-        else if (widget.info.clientAvailable)
-          // C1.5 : bouton désactivé + spinner pendant le téléchargement.
+        else
           TextButton(
-              onPressed: _updating ? null : _runUpdate,
-              child: _updating
-                  ? const SizedBox(
-                      width: 16, height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text(S.updateButton)),
+              onPressed: _openReleasePage, child: Text(S.openRelease)),
         TextButton(
             onPressed: () => Navigator.pop(context), child: Text(S.close)),
       ],

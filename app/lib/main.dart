@@ -260,6 +260,10 @@ Future<void> _checkUpdatesAtBoot() async {
   final client = http.Client();
   try {
     final info = await checkForUpdates(client: client, api: appState.api);
+    // Badge « Mise à jour requise » (spec 2026-11-27, MD-4) : posé dès que
+    // la source de versions a répondu — TOUJOURS (y compris serveur-seul,
+    // y compris web) ; null en cas neutre/échec → pas de badge.
+    if (info.latest.isNotEmpty) appState.setUpdateInfo(info);
     if (!shouldShowBootUpdateDialog(
         clientAvailable: info.clientAvailable,
         isWeb: kIsWeb,
