@@ -4,6 +4,7 @@
 import "dart:convert";
 
 import "package:drift/native.dart";
+import "package:flutter/services.dart";
 import "package:flutter_secure_storage/flutter_secure_storage.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
@@ -18,6 +19,64 @@ import "package:tapitask/main.dart" show AuthGate;
 import "package:tapitask/state/app_state.dart";
 import "package:tapitask/ui/home_screen.dart";
 import "package:tapitask/ui/login_screen.dart";
+
+/// Sync neutre : le flux testé est la navigation, pas le contenu du sync.
+class _NoopSync extends SyncService {
+  _NoopSync(AppState state) : super(api: state.api, db: state.db);
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> fullSync() async {}
+
+  @override
+  Future<void> listenRealtime() async {}
+
+  @override
+  Future<void> stopRealtime() async {}
+}
+
+/// Même forme que l'app : gate en "/", HomeScreen aussi joignable par nom.
+Future<AppState> _pumpGatedApp(WidgetTester tester) async {
+  S.setLocale("fr");
+  // refreshAfterLogin → _refreshWidget appelle le canal home_widget.
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+          const MethodChannel("home_widget"), (call) async => true);
+  SharedPreferences.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({});
+  final state = AppState(db: AppDb.forTesting(NativeDatabase.memory()));
+  state.api = ApiClient("https://srv.example.com",
+      client: MockClient((req) async {
+    if (req.method == "POST" && req.url.path == "/auth/login") {
+      return http.Response(
+          jsonEncode({"access_token": "a", "refresh_token": "r"}), 200);
+    }
+    if (req.url.path == "/auth/me") {
+      return http.Response(jsonEncode({"email": "u@example.com"}), 200);
+    }
+    return http.Response("{}", 200);
+  }));
+  state.sync = _NoopSync(state);
+  await tester.pumpWidget(MaterialApp(
+    home: AuthGate(state: state),
+    routes: {
+      "/home": (_) => HomeScreen(state: state),
+      "/other": (_) => const Scaffold(body: Text("OTHER")),
+    },
+  ));
+  await tester.pumpAndSettle();
+  return state;
+}
+
+Future<void> _expireSession(WidgetTester tester, AppState state) async {
+  // Ce que fait ApiClient sur un refresh 401.
+  state.api.accessToken = null;
+  state.api.refreshTokenValue = null;
+  state.handleSessionExpired();
+  await tester.pumpAndSettle();
+}
 
 void main() {
   // ---- §1 : gate d'authentification au boot ------------------------------
@@ -114,6 +173,38 @@ void main() {
     expect(state.email, "u@example.com");
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.byType(LoginScreen), findsNothing);
+    await state.db.close();
+  });
+
+  testWidgets("gate : connexion puis expiration de session → LoginScreen",
+      (tester) async {
+    final state = await _pumpGatedApp(tester);
+    await tester.enterText(find.byType(TextFormField).at(1), "u@example.com");
+    await tester.enterText(find.byType(TextFormField).at(2), "LongPassw0rd!x");
+    await tester.tap(find.text(S.login));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    await _expireSession(tester, state);
+    expect(find.byType(LoginScreen), findsOneWidget,
+        reason: "la connexion ne doit pas sortir le gate de la pile");
+    expect(find.byType(HomeScreen), findsNothing);
+    await state.db.close();
+  });
+
+  testWidgets("gate : expiration sous un écran empilé → LoginScreen visible",
+      (tester) async {
+    final state = await _pumpGatedApp(tester);
+    state.api.accessToken = "tok";
+    state.notifyListeners();
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator)).pushNamed("/other");
+    await tester.pumpAndSettle();
+    expect(find.text("OTHER"), findsOneWidget);
+
+    await _expireSession(tester, state);
+    expect(find.text("OTHER"), findsNothing);
+    expect(find.byType(LoginScreen), findsOneWidget);
     await state.db.close();
   });
 

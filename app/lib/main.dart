@@ -38,10 +38,10 @@ final appState = AppState();
 TrayController? trayController;
 
 // Routes nommées partagées par MaterialApp (test de régression
-// red_screen_regression_test.dart importe ce map). "/home" est conservé :
-// login_screen fait pushReplacementNamed("/home").
+// red_screen_regression_test.dart importe ce map). "/home" passe par le gate
+// comme "/" : aucune route n'affiche HomeScreen sans session.
 final appRoutes = <String, WidgetBuilder>{
-  "/home": (_) => HomeScreen(state: appState),
+  "/home": (_) => AuthGate(state: appState),
   "/list": (_) => const ListScreenRoute(),
   "/login": (_) => LoginScreen(state: appState),
   "/settings": (_) => SettingsScreen(state: appState),
@@ -233,6 +233,8 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
+  late bool _signedIn = widget.state.api.accessToken != null;
+
   @override
   void initState() {
     super.initState();
@@ -245,7 +247,17 @@ class _AuthGateState extends State<AuthGate> {
     super.dispose();
   }
 
-  void _onStateChanged() => setState(() {});
+  void _onStateChanged() {
+    final signedIn = widget.state.api.accessToken != null;
+    if (_signedIn && !signedIn) {
+      // Session perdue sous un écran empilé (liste, réglages, dialogue) :
+      // l'écran de connexion doit redevenir visible, pas seulement le fond.
+      final gate = ModalRoute.of(context);
+      if (gate != null) Navigator.of(context).popUntil((r) => r == gate);
+    }
+    _signedIn = signedIn;
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {

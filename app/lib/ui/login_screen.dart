@@ -207,17 +207,13 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// M8 (D-5, prod4) : finaliser sur la pile [Home] — popUntil le premier
-  /// « home » de la pile (route initiale "/" = HomeScreen, ou "/home"),
-  /// puis pushReplacement. Sans ça, un login via Réglages laissait
-  /// [Home, Settings, Home] : Back revenait sur Settings (pile résiduelle).
-  /// Si aucun home n'existe dans la pile, le popUntil est un no-op et le
-  /// pushReplacementNamed seul suffit.
+  /// Finit sur une pile réduite à "/" (le gate d'authentification, qui
+  /// affiche HomeScreen dès qu'une session existe). Ni pile résiduelle
+  /// (un login via Réglages laissait Settings derrière Home), ni route qui
+  /// remplace le gate : sans lui, une expiration de session ultérieure ne
+  /// ramenait plus à l'écran de connexion.
   void _gotoHome() {
-    final nav = Navigator.of(context);
-    nav.popUntil((route) =>
-        route.settings.name == "/" || route.settings.name == "/home");
-    nav.pushReplacementNamed("/home");
+    Navigator.of(context).pushNamedAndRemoveUntil("/", (route) => false);
   }
 
   /// S3 (prod4) : bouton désactivé pendant le submit — un double-tap ne

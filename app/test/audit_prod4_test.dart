@@ -229,26 +229,23 @@ void main() {
     }));
     state.sync = _SpySync([]);
 
+    // Le login reconstruit la route "/" (le gate en production) : le Builder
+    // réaffecte appContext au context du nouveau home.
     late BuildContext appContext;
-    final homePostKey = GlobalKey();
     await tester.pumpWidget(MaterialApp(
       localizationsDelegates: const [GlobalMaterialLocalizations.delegate],
       home: Builder(
           builder: (c) {
             appContext = c;
-            return const Center(child: Text("HOME-INIT"));
+            return const Center(child: Text("HOME"));
           }),
       routes: {
         "/settings": (_) => SettingsScreen(state: state),
         "/login": (_) => LoginScreen(state: state),
-        // Le home POST-login remplace la route initiale (pushReplacement) :
-        // le context capturé au-dessus est déssactivé → on récupère le
-        // context du nouveau home via sa clé pour le Back.
-        "/home": (_) => Center(child: Text("HOME-POST", key: homePostKey)),
       },
     ));
     await tester.pumpAndSettle();
-    expect(find.text("HOME-INIT"), findsOneWidget);
+    expect(find.text("HOME"), findsOneWidget);
 
     Navigator.of(appContext).pushNamed("/settings");
     await tester.pumpAndSettle();
@@ -262,22 +259,19 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(2), "LongPassw0rd!x");
     await tester.tap(find.text(S.login));
     await tester.pumpAndSettle();
-    expect(find.text("HOME-POST"), findsOneWidget,
-        reason: "M8 : on arrive sur Home");
+    expect(find.text("HOME"), findsOneWidget, reason: "M8 : on arrive sur Home");
 
     // Retour : avant le fix, la pile résiduelle [Home, Settings, Home]
     // ramenait sur Settings. canPop() == false : une seule route dans la
     // pile — le Back système (maybePop) ne ramène nulle part.
-    final homePostContext = homePostKey.currentContext;
-    expect(homePostContext, isNotNull);
-    final nav = Navigator.of(homePostContext!);
+    final nav = Navigator.of(appContext);
     expect(nav.canPop(), false,
         reason: "M8 : pile [Home] seule — pas de résidu (Settings) derrière");
     await nav.maybePop();
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsNothing,
         reason: "M8 : le Back ne ramène pas sur Settings");
-    expect(find.text("HOME-POST"), findsOneWidget);
+    expect(find.text("HOME"), findsOneWidget);
     await state.db.close();
   });
 
