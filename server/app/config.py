@@ -81,6 +81,22 @@ class Settings:
     # /releases répondent 404 ; aucune valeur par défaut (pas de dossier créé).
     RELEASES_DIR: str = os.environ.get("RELEASES_DIR", "")
 
+    # --- Purge applicative (audit 2026-12-08-deep F2, spec 2026-12-08) ---
+    # Job périodique en process (24 h + jitter ≤ 10 %) : tombstones,
+    # change_log, refresh expirés/révoqués. PURGE_ON_STARTUP (défaut vrai,
+    # comme DISABLE_REGISTRATION) : purge aussi au boot — comportement S5
+    # (prod4) élargi aux trois purges. 0 → job 24 h seul.
+    PURGE_ON_STARTUP: bool = os.environ.get(
+        "PURGE_ON_STARTUP", "1"
+    ).strip().lower() in ("1", "true", "yes")
+    # Rétention du change_log (table d'audit technique, conservateur).
+    PURGE_CHANGE_LOG_DAYS: int = int(os.environ.get("PURGE_CHANGE_LOG_DAYS", "90"))
+    # Rétention des tombstones (listes/items deleted=true) : un client
+    # inactif plus longtemps que cette borne ne reçoit plus la tombstone
+    # (fantôme local, résurrection possible s'il pousse une édition sur un
+    # id purgé) — compromis documenté spec 2026-12-08 MD-8.
+    PURGE_TOMBSTONE_DAYS: int = int(os.environ.get("PURGE_TOMBSTONE_DAYS", "30"))
+
 
 settings = Settings()
 

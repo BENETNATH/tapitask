@@ -26,6 +26,7 @@ Tests sur SQLite (aiosqlite).
 | WS | `/ws?token=...` | Temps réel (listes partagées) |
 | GET/POST/PATCH/DELETE | `/admin/users[...]` | Admin : lister, créer, désactiver, promouvoir, reset MDP |
 | GET | `/admin/audit` | Journal d'audit (admin, ≤1000 entrées) |
+| POST | `/admin/purge` | Admin : déclenche manuellement la purge applicative (tombstones, change_log, refresh) |
 
 Documentation interactive : `/docs` (Swagger), spec : `/openapi.json`.
 
@@ -34,6 +35,7 @@ Documentation interactive : `/docs` (Swagger), spec : `/openapi.json`.
 | Variable | Défaut | Comportement |
 |---|---|---|
 | `DISABLE_REGISTRATION` | `0` (faux) | `1`/`true`/`yes` → `POST /auth/register` répond 403 « L'inscription est désactivée sur cette instance. » (l'app affiche le message du serveur). À activer sur une instance publique. |
+| `PURGE_ON_STARTUP` · `PURGE_CHANGE_LOG_DAYS` · `PURGE_TOMBSTONE_DAYS` | `1` · `90` · `30` | Purge applicative (job en process toutes les 24 h ± 10 % de jitter, home `app/purge.py`) : listes/items tombstoned depuis > 30 j, `change_log` > 90 j, refresh expirés/révoqués ; `PURGE_ON_STARTUP=1` (défaut) purge aussi au boot ; déclenchement manuel : `POST /admin/purge`. |
 
 Liste complète et commentée des variables : [`.env.example`](../.env.example) à la racine du dépôt.
 

@@ -296,9 +296,10 @@ async def test_s5_admin_password_reset_revokes_refresh_tokens(client):
 
 @pytest.mark.asyncio
 async def test_s5_startup_purge_stale_refresh_tokens(client):
-    """S5 : la purge au startup supprime les refresh expirés et révoqués,
-    mais garde les valids."""
-    from app.main import _purge_stale_refresh_tokens
+    """S5 : la purge supprime les refresh expirés et révoqués, mais garde
+    les valids — déplacée dans app/purge.py (spec 2026-12-08) où startup,
+    job 24 h et POST /admin/purge la partagent."""
+    from app.purge import purge_expired_refresh_tokens
 
     tokens = await register(client, "s5b@example.com")
     h = auth_headers(tokens)
@@ -322,7 +323,7 @@ async def test_s5_startup_purge_stale_refresh_tokens(client):
         )
         await s.commit()
 
-    await _purge_stale_refresh_tokens()
+    await purge_expired_refresh_tokens()
 
     async with SessionLocal() as s:
         r = await s.execute(select(RefreshToken).where(RefreshToken.user_id == user_id))

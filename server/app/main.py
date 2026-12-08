@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,13 +11,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import delete, or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .config import settings
 from .db import Base, SessionLocal, engine
 from .mcp_http import router as mcp_router
-from .models import RefreshToken, User, utcnow
+from .models import User
+from .purge import purge_loop, run_purge
 from .routers import admin, apikeys, auth, import_export, lists, releases, sharing, sync
 from .security import hash_password
 from .ws import router as ws_router
@@ -41,7 +43,17 @@ SERVER_VERSION = read_server_version()
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     await _startup()
-    yield
+    # Purge périodique applicative en process (spec 2026-12-08) : démarrée
+    # ici, annulée proprement à l'shutdown.
+    purge_task = asyncio.create_task(purge_loop())
+    try:
+        yield
+    finally:
+        purge_task.cancel()
+        try:
+            await purge_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
@@ -291,21 +303,6 @@ async def _ensure_indexes() -> None:
             pass
 
 
-async def _purge_stale_refresh_tokens() -> None:
-    """S5 (prod4) : purge au startup des lignes refresh_tokens expirées ou
-    révoquées — hygiène qui borne la table (les refresh déjà invalidés
-    n'ont plus leur place en base). Un seul DELETE : le fonctionnement
-    (prise de possession conditionnelle) est déjà garanti par /refresh, la
-    purge n'est qu'un nettoiement."""
-    async with SessionLocal() as session:
-        await session.execute(
-            delete(RefreshToken).where(
-                or_(RefreshToken.expires_at <= utcnow(), RefreshToken.revoked.is_(True))
-            )
-        )
-        await session.commit()
-
-
 async def _startup() -> None:
     # The WebSocket hub is in-process: more than one uvicorn worker breaks
     # realtime silently (clients connect to a worker that never publishes
@@ -323,4 +320,7 @@ async def _startup() -> None:
     if os.environ.get("AUTO_CREATE_TABLES", "1") == "1":
         await _init_schema()
     await ensure_admin_user()
-    await _purge_stale_refresh_tokens()
+    if settings.PURGE_ON_STARTUP:
+        # Comportement S5 (prod4) conservé : purge au boot — désormais
+        # partagée avec le job 24 h et POST /admin/purge (app/purge.py).
+        await run_purge()

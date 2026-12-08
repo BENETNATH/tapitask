@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_session
 from ..deps import Principal, require_admin
 from ..models import ApiKey, ChangeLog, RefreshToken, User
+from ..purge import run_purge
 from ..schemas import (
     AdminUserCreateIn,
     AdminUserOut,
@@ -91,6 +92,14 @@ async def audit_log(
         }
         for entry in result.scalars()
     ]
+
+
+@audit_router.post("/purge")
+async def trigger_purge(principal: Principal = Depends(require_admin)):
+    """Trigger manuel de la purge applicative (spec 2026-12-08) — même
+    travail que le job périodique 24 h ; renvoie les comptages supprimés
+    par table. Utile sur une base déjà encombrée sans attendre le tick."""
+    return await run_purge()
 
 
 @router.patch("/{user_id}", response_model=AdminUserOut)
