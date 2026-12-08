@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -309,8 +310,6 @@ async def _startup() -> None:
     # their events). Fail loudly rather than degrading quietly.
     workers = os.environ.get("WEB_CONCURRENCY") or os.environ.get("UVICORN_WORKERS")
     if workers and workers not in ("1", ""):
-        import logging
-
         logging.getLogger("tapitask").error(
             "WEB_CONCURRENCY=%s : le hub WebSocket est in-process — "
             "le temps réel ne fonctionnera PAS avec plusieurs workers. "
@@ -321,6 +320,10 @@ async def _startup() -> None:
         await _init_schema()
     await ensure_admin_user()
     if settings.PURGE_ON_STARTUP:
-        # Comportement S5 (prod4) conservé : purge au boot — désormais
-        # partagée avec le job 24 h et POST /admin/purge (app/purge.py).
-        await run_purge()
+        # Une purge est de l'hygiène : un échec (verrou SQLite, base
+        # momentanément indisponible) ne doit pas empêcher le serveur de
+        # démarrer ; le job 24 h réessaiera.
+        try:
+            await run_purge()
+        except Exception:
+            logging.getLogger("tapitask").exception("purge au démarrage en échec")

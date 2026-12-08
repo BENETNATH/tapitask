@@ -409,20 +409,23 @@ async def test_startup_purge_respects_flag(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_purge_loop_waits_then_purges_with_jitter(monkeypatch):
-    """La boucle dort ~24 h (+ jitter ≤ 10 %) puis purge ; un échec ne la
-    tue pas (le 2e sleep simule l'annulation)."""
+async def test_purge_loop_waits_then_purges_with_jitter(monkeypatch, caplog):
+    """La boucle dort ~24 h (+ jitter ≤ 10 %) puis purge ; un échec est
+    loggué et ne la tue pas : le cycle suivant purge encore (le 3e sleep
+    simule l'annulation)."""
     ran: list = []
 
     async def fake_run_purge():
         ran.append(1)
+        if len(ran) == 1:
+            raise RuntimeError("database is locked")
         return {}
 
     sleeps: list = []
 
     async def fake_sleep(delay):
         sleeps.append(delay)
-        if len(sleeps) >= 2:
+        if len(sleeps) >= 3:
             raise asyncio.CancelledError()
 
     monkeypatch.setattr(purge, "run_purge", fake_run_purge)
@@ -431,10 +434,27 @@ async def test_purge_loop_waits_then_purges_with_jitter(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await purge.purge_loop()
 
-    assert ran == [1]
+    assert ran == [1, 1], "le cycle qui suit un échec purge encore"
+    assert "purge applicative en échec" in caplog.text
     lo = purge.PURGE_INTERVAL_SECONDS
     hi = lo * (1 + purge.PURGE_JITTER_RATIO)
     assert lo <= sleeps[0] <= hi, sleeps
+
+
+@pytest.mark.asyncio
+async def test_startup_survives_purge_failure(monkeypatch, caplog):
+    """Une purge en échec au boot (verrou SQLite, base indisponible…) est
+    logguée mais n'empêche pas le serveur de démarrer : le job 24 h
+    réessaiera."""
+
+    async def failing_purge():
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(main, "_init_schema", _noop)
+    monkeypatch.setattr(main, "run_purge", failing_purge)
+    monkeypatch.setattr(settings, "PURGE_ON_STARTUP", True)
+    await main._startup()
+    assert "purge au démarrage en échec" in caplog.text
 
 
 @pytest.mark.asyncio
