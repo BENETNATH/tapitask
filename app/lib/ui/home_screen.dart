@@ -371,46 +371,63 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             // MD-5 (spec 2026-11-27, mesuré 2026-12-07) : à 320 logiques,
             // badge + 7 actions (pire cas admin, 48 px chacune) →
-            // RenderFlex overflow de 16 px. Le menu ⋮ absorbe search +
-            // calendar (les 2 actions les moins critiques), conservant
-            // checklist, today, [admin], badge, settings (marge 32 px).
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert),
-              tooltip: S.moreActions,
-              onSelected: (action) {
-                switch (action) {
-                  case "calendar":
-                    Navigator.pushNamed(context, "/calendar");
-                    break;
-                  case "search":
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => SearchScreen(state: state)));
-                    break;
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: "calendar",
-                  child: Row(children: [
-                    Icon(Icons.calendar_month_outlined),
-                    SizedBox(width: 12),
-                    Flexible(
-                        child: Text(S.calendar,
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-                PopupMenuItem(
-                  value: "search",
-                  child: Row(children: [
-                    Icon(Icons.search),
-                    SizedBox(width: 12),
-                    Flexible(
-                        child: Text(S.search,
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-              ],
-            ),
+            // RenderFlex overflow de 16 px. Correction 2026-12-08 (audit K3) :
+            // le menu ⋮ n'existe QUE sous 560 px logiques ; au-delà, search
+            // et calendar restent des icônes directes (ergonomie bureau).
+            if (MediaQuery.of(context).size.width >= 560) ...[
+              IconButton(
+                icon: const Icon(Icons.calendar_month_outlined),
+                tooltip: S.calendar,
+                onPressed: () => Navigator.pushNamed(context, "/calendar"),
+              ),
+              IconButton(
+                icon: const Icon(Icons.search),
+                tooltip: S.search,
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => SearchScreen(state: state))),
+              ),
+            ] else
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: S.moreActions,
+                onSelected: (action) {
+                  switch (action) {
+                    case "calendar":
+                      Navigator.pushNamed(context, "/calendar");
+                      break;
+                    case "search":
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => SearchScreen(state: state)));
+                      break;
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: "calendar",
+                    child: Row(children: [
+                      Icon(Icons.calendar_month_outlined),
+                      SizedBox(width: 12),
+                      Flexible(
+                          child: Text(S.calendar,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ]),
+                  ),
+                  PopupMenuItem(
+                    value: "search",
+                    child: Row(children: [
+                      Icon(Icons.search),
+                      SizedBox(width: 12),
+                      Flexible(
+                          child: Text(S.search,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ]),
+                  ),
+                ],
+              ),
             if (widget.state.isAdmin)
               IconButton(
                 icon: const Icon(Icons.admin_panel_settings),

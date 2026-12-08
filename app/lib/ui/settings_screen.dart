@@ -236,7 +236,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _checkingUpdates = false);
     // Spec 2026-12-08 : le check manuel nourrit aussi l'indicateur natif
     // (tray + flyout) ; le badge home reste réservé au check de boot.
-    s.setUpdateIndicator(info);
+    // Correction audit K3 : une vérification en échec (latest vide et pas de
+    // version serveur) ne doit PAS effacer l'indicateur existant.
+    if (info.latest.isNotEmpty || info.serverVersion != null) {
+      s.setUpdateIndicator(info);
+    }
     await showDialog<void>(
       context: context,
       builder: (context) => UpdateDialog(
