@@ -534,20 +534,37 @@ void FlyoutWindow::DrawChip(const DRAWITEMSTRUCT* dis, const ListInfo& list,
   bool hovered = hover_[dis->hwndItem];
   bool pressed = (dis->itemState & ODS_SELECTED) != 0;
   COLORREF accent = dark_ ? RGB(96, 205, 255) : RGB(0, 120, 212);
+  // La fenêtre enfant du chip est RECTANGULAIRE : peindre tout le rect avec
+  // le fond du volet AVANT le pill, sinon les coins hors RoundRect gardent
+  // des pixels périmés (résidus fantômes).
+  FillRect(dc, &rc, bg_brush_);
   COLORREF fill;
   COLORREF text;
+  COLORREF border = 0;
   if (active && list.color != 0) {
     fill = list.color;
     text = Luminance(list.color) > 150 ? RGB(20, 20, 20) : RGB(255, 255, 255);
+    border = fill;
+    // Couleur très pâle sur fond clair : liseré assombri de la même teinte
+    // pour détacher le pill du fond c_bg_.
+    if (!dark_ && Luminance(list.color) > 200) {
+      border = RGB(GetRValue(fill) * 2 / 3, GetGValue(fill) * 2 / 3,
+                   GetBValue(fill) * 2 / 3);
+    }
   } else if (active) {
     fill = accent;
     text = RGB(255, 255, 255);
+    border = fill;
   } else {
-    fill = pressed ? c_hover_ : (hovered ? c_hover_ : c_field_);
-    text = c_text_;
+    // Puce « fantôme » (style B 2026-12-08) : fond transparent (= c_bg_),
+    // bordure 1 px ; hover/pressed renforcent la bordure, pressed ajoute le
+    // texte accent.
+    fill = (hovered || pressed) ? c_hover_ : c_bg_;
+    text = pressed ? accent : c_text_;
+    border = (hovered || pressed) ? c_text_ : c_subtle_;
   }
   HBRUSH brush = CreateSolidBrush(fill);
-  HPEN pen = CreatePen(PS_SOLID, 1, fill);
+  HPEN pen = CreatePen(PS_SOLID, 1, border);
   HGDIOBJ old_brush = SelectObject(dc, brush);
   HGDIOBJ old_pen = SelectObject(dc, pen);
   // Pill shape.
@@ -564,9 +581,37 @@ void FlyoutWindow::DrawChip(const DRAWITEMSTRUCT* dis, const ListInfo& list,
   SetTextColor(dc, text);
   HGDIOBJ old_font = SelectObject(dc, font_small_);
   RECT text_rc = rc;
-  text_rc.left += 6;
-  DrawTextW(dc, label.c_str(), -1, &text_rc,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+  if (active) {
+    text_rc.left += 6;
+    DrawTextW(dc, label.c_str(), -1, &text_rc,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+  } else {
+    // Point coloré (8 px) devant le label : confirme la couleur de la liste
+    // même inactive (sans couleur → accent, même repli que la puce active).
+    // Le groupe (point + interligne + label) est centré ; label tronqué si
+    // la chip est plafonnée à 150 px.
+    const int kDot = 8, kGap = 6;
+    SIZE sz = {};
+    GetTextExtentPoint32W(dc, label.c_str(), (int)label.size(), &sz);
+    const int content = kDot + kGap + (int)sz.cx;
+    const int avail = (int)(rc.right - rc.left);
+    const int x = rc.left + std::max(6, (avail - content) / 2);
+    const int cy = (rc.top + rc.bottom) / 2;
+    const COLORREF dot = list.color != 0 ? list.color : accent;
+    HBRUSH dot_brush = CreateSolidBrush(dot);
+    HPEN dot_pen = CreatePen(PS_SOLID, 1, dot);
+    HGDIOBJ old_dot_brush = SelectObject(dc, dot_brush);
+    HGDIOBJ old_dot_pen = SelectObject(dc, dot_pen);
+    Ellipse(dc, x, cy - kDot / 2, x + kDot - 1, cy + kDot / 2 - 1);
+    SelectObject(dc, old_dot_brush);
+    SelectObject(dc, old_dot_pen);
+    DeleteObject(dot_brush);
+    DeleteObject(dot_pen);
+    text_rc.left = x + kDot + kGap;
+    text_rc.right = rc.right - 6;
+    DrawTextW(dc, label.c_str(), -1, &text_rc,
+              DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+  }
   SelectObject(dc, old_font);
 }
 
