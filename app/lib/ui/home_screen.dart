@@ -369,48 +369,57 @@ class _HomeScreenState extends State<HomeScreen> {
               tooltip: S.today,
               onPressed: () => Navigator.pushNamed(context, "/today"),
             ),
-            // MD-5 (spec 2026-11-27, mesuré 2026-12-07) : à 320 logiques,
-            // badge + 7 actions (pire cas admin, 48 px chacune) →
-            // RenderFlex overflow de 16 px. Le menu ⋮ absorbe search +
-            // calendar (les 2 actions les moins critiques), conservant
-            // checklist, today, [admin], badge, settings (marge 32 px).
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert),
-              tooltip: S.moreActions,
-              onSelected: (action) {
-                switch (action) {
-                  case "calendar":
-                    Navigator.pushNamed(context, "/calendar");
-                    break;
-                  case "search":
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => SearchScreen(state: state)));
-                    break;
-                }
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: "calendar",
-                  child: Row(children: [
-                    Icon(Icons.calendar_month_outlined),
-                    SizedBox(width: 12),
-                    Flexible(
-                        child: Text(S.calendar,
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-                PopupMenuItem(
-                  value: "search",
-                  child: Row(children: [
-                    Icon(Icons.search),
-                    SizedBox(width: 12),
-                    Flexible(
-                        child: Text(S.search,
-                            maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  ]),
-                ),
-              ],
-            ),
+            // Sous 600 logiques (fenêtre « compacte » Material), badge + toutes
+            // les actions débordent (16 px mesurés à 320 dans le pire cas,
+            // admin compris) : le menu ⋮ absorbe recherche et calendrier,
+            // les actions les moins fréquentes. Au-delà, icônes directes.
+            if (MediaQuery.sizeOf(context).width < 600)
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: S.moreActions,
+                onSelected: (action) {
+                  switch (action) {
+                    case "calendar":
+                      _openCalendar();
+                    case "search":
+                      _openSearch();
+                  }
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: "calendar",
+                    child: Row(children: [
+                      Icon(Icons.calendar_month_outlined),
+                      SizedBox(width: 12),
+                      Flexible(
+                          child: Text(S.calendar,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ]),
+                  ),
+                  PopupMenuItem(
+                    value: "search",
+                    child: Row(children: [
+                      Icon(Icons.search),
+                      SizedBox(width: 12),
+                      Flexible(
+                          child: Text(S.search,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ]),
+                  ),
+                ],
+              )
+            else ...[
+              IconButton(
+                icon: const Icon(Icons.calendar_month_outlined),
+                tooltip: S.calendar,
+                onPressed: _openCalendar,
+              ),
+              IconButton(
+                icon: const Icon(Icons.search),
+                tooltip: S.search,
+                onPressed: _openSearch,
+              ),
+            ],
             if (widget.state.isAdmin)
               IconButton(
                 icon: const Icon(Icons.admin_panel_settings),
@@ -469,6 +478,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  void _openCalendar() => Navigator.pushNamed(context, "/calendar");
+
+  void _openSearch() => Navigator.push(context,
+      MaterialPageRoute(builder: (_) => SearchScreen(state: widget.state)));
 
   /// Badge « Mise à jour requise » (spec 2026-11-27, MD-1/MD-2) : icône +
   /// tooltip tapable (même pattern que les aides des réglages : Tooltip +

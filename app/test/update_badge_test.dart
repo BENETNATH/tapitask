@@ -211,4 +211,27 @@ void main() {
     expect(find.text(S.search), findsOneWidget);
     await db.close();
   });
+
+  testWidgets(
+      "largeur bureau (1280 logiques) : recherche et calendrier restent des "
+      "icônes directes, pas de menu ⋮", (tester) async {
+    tester.view.physicalSize = const Size(2560, 1600);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    final db = AppDb.forTesting(NativeDatabase.memory());
+    final state = AppState(db: db)
+      ..isAdmin = true
+      ..updateInfo = _both;
+    await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: const [GlobalMaterialLocalizations.delegate],
+        home: HomeScreen(state: state)));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byIcon(Icons.search), findsOneWidget);
+    expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_sync), findsOneWidget);
+    await db.close();
+  });
 }
