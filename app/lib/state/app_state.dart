@@ -57,6 +57,30 @@ class AppState extends ChangeNotifier {
 
   void setUpdateInfo(UpdateInfo? info) {
     updateInfo = info;
+    indicatorInfo = info;
+    notifyListeners();
+  }
+
+  /// Spec 2026-12-08 : source de l'indicateur NATIF (tray + ligne de tête
+  /// du flyout) — posée par le check de boot ([setUpdateInfo]) et par le
+  /// check manuel des réglages, SANS toucher au badge home (réservé au
+  /// check de boot).
+  UpdateInfo? indicatorInfo;
+
+  void setUpdateIndicator(UpdateInfo? info) {
+    indicatorInfo = info;
+    notifyListeners();
+  }
+
+  /// Spec 2026-12-08 : clic sur la ligne de mise à jour du flyout natif —
+  /// demande d'ouverture de l'UpdateDialog EXISTANT (mode legacy) dans la
+  /// fenêtre principale (restaure la fenêtre si elle était cachée).
+  bool openUpdateRequested = false;
+
+  void requestOpenUpdate() {
+    final restore = restoreMainWindow;
+    if (restore != null) unawaited(restore());
+    openUpdateRequested = true;
     notifyListeners();
   }
 

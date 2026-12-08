@@ -108,6 +108,15 @@ bool FlutterWindow::OnCreate() {
             result->Success();
             return;
           }
+          if (call.method_name().compare("setUpdateIndicator") == 0) {
+            // Spec 2026-12-08 : manifest d'indicateur de MAJ (Dart) —
+            // ligne de tête du flyout ; kind "none" la masque. Les champs
+            // title/version/sub sont déjà localisés côté Dart (s.dart).
+            flyout->SetUpdateIndicator(str_arg("kind"), str_arg("version"),
+                                       str_arg("title"), str_arg("sub"));
+            result->Success();
+            return;
+          }
           result->NotImplemented();
         });
   }

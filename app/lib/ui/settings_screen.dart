@@ -234,6 +234,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (!mounted) return;
     setState(() => _checkingUpdates = false);
+    // Spec 2026-12-08 : le check manuel nourrit aussi l'indicateur natif
+    // (tray + flyout) ; le badge home reste réservé au check de boot.
+    s.setUpdateIndicator(info);
     await showDialog<void>(
       context: context,
       builder: (context) => UpdateDialog(

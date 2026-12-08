@@ -5,6 +5,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/services.dart";
 
 import "../data/database.dart";
+import "../data/update_indicator.dart";
 import "../l10n/s.dart";
 import "../state/app_state.dart";
 
@@ -26,6 +27,9 @@ class FlyoutBridge {
   StreamSubscription? _listsSub;
   StreamSubscription? _itemsSub;
   List<String> _lastLists = const [];
+  // Spec 2026-12-08 : dédup du manifest d'indicateur — renvoyé seulement
+  // au changement réel d'état (kind, versions, langue).
+  String? _lastIndicatorKey;
 
   FlyoutBridge(this.state);
 
@@ -105,6 +109,20 @@ class FlyoutBridge {
   /// No-op hors Windows via la garde isAvailable de _push.
   Future<void> refresh() => _push();
 
+  /// Spec 2026-12-08 : manifest d'indicateur de MAJ vers le natif
+  /// (icône tray + ligne de tête du flyout). Dédupliqué par clé ; hors
+  /// Windows le canal n'existe pas — erreur avalée comme le reste du pont.
+  Future<void> pushUpdateIndicator(UpdateIndicator ind) async {
+    final key = updateIndicatorKey(ind);
+    if (key == _lastIndicatorKey) return;
+    _lastIndicatorKey = key;
+    try {
+      await _ch.invokeMethod("setUpdateIndicator", updateIndicatorPayload(ind));
+    } catch (e) {
+      debugPrint("tapitask: update indicator push failed: $e");
+    }
+  }
+
   static String _clean(String s) => s.replaceAll("\t", " ").replaceAll("\n", " ");
 
   Future<dynamic> _onNative(MethodCall call) async {
@@ -139,6 +157,11 @@ class FlyoutBridge {
         break;
       case "openApp":
         onOpenApp?.call();
+        break;
+      case "openUpdate":
+        // Spec 2026-12-08 : clic sur la ligne de mise à jour du volet →
+        // UpdateDialog EXISTANT (mode legacy) dans la fenêtre principale.
+        state.requestOpenUpdate();
         break;
       case "openTask":
         onOpenApp?.call();

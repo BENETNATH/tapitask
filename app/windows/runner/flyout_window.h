@@ -38,6 +38,13 @@ class FlyoutWindow {
   void Hide();
   bool visible() const { return visible_; }
   void UpdateData(const std::string& payload);
+  // Spec 2026-12-08 : manifest d'indicateur de mise à jour (Dart → natif,
+  // channel "tapitask/win32"). |kind| "none" masque la ligne de tête ; sinon
+  // la ligne affiche |title| + |version| (ambre gras) + |sub| (sous-ligne).
+  void SetUpdateIndicator(const std::string& kind,
+                          const std::string& version,
+                          const std::string& title,
+                          const std::string& sub);
 
  private:
   struct ListInfo {
@@ -61,7 +68,7 @@ class FlyoutWindow {
 
   void BuildControls();
   void Layout(int width, int height);
-  void RebuildChips(int width);
+  void RebuildChips(int width, int top);
   void RebuildItems();
   void RefreshTheme();
   void ApplyThemeToChildren();
@@ -69,6 +76,7 @@ class FlyoutWindow {
                       COLORREF glyph_color);
   void DrawChip(const DRAWITEMSTRUCT* dis, const ListInfo& list, bool active);
   void DrawListItem(const DRAWITEMSTRUCT* dis);
+  void DrawUpdateBar(const DRAWITEMSTRUCT* dis);
   RECT CheckboxRectFor(const RECT& item_rect) const;
   void DoQuickAdd();
   void SendEvent(const std::string& action, const std::string& a = "",
@@ -86,6 +94,9 @@ class FlyoutWindow {
   HWND quick_add_ = nullptr;
   HWND add_btn_ = nullptr;
   HWND status_ = nullptr;
+  // Spec 2026-12-08 : ligne de tête « mise à jour » (owner-draw, CtlID 9),
+  // créée cachée — ShowWindow piloté par SetUpdateIndicator.
+  HWND update_btn_ = nullptr;
   HFONT font_ = nullptr;
   HFONT font_small_ = nullptr;
   HFONT font_icons_ = nullptr;
@@ -100,6 +111,9 @@ class FlyoutWindow {
   // ont réellement changé — pas à chaque pixel de WM_SIZE.
   int last_chip_width_ = -1;
   size_t last_chip_sig_ = 0;
+  // La ligne de mise à jour fait descendre les chips : le top compte dans la
+  // dédup de RebuildChips (sinon les chips gardent leur ancienne position).
+  int last_chip_top_ = -1;
   // B (2026-11-27c) : dernière liste active dessinée — invalide les chips
   // sans les reconstruire quand seul l'actif change (tap sur un chip).
   std::string last_chip_active_;
@@ -113,6 +127,11 @@ class FlyoutWindow {
   std::wstring delete_label_ = L"Supprimer";
   std::wstring empty_label_ = L"Rien à faire";
   std::wstring no_lists_label_ = L"Épinglez des listes dans l'application.";
+  // Spec 2026-12-08 : contenu localisé de la ligne de tête (poussé par Dart).
+  bool update_visible_ = false;
+  std::wstring update_title_;
+  std::wstring update_version_;
+  std::wstring update_sub_;
   // Theme (light/dark), refreshed from the Windows registry.
   bool dark_ = false;
   COLORREF c_bg_ = 0;
@@ -129,6 +148,9 @@ class FlyoutWindow {
 
   static constexpr int kDefaultWidth = 360;
   static constexpr int kDefaultHeight = 520;
+  // Hauteur de la ligne de tête : deux lignes (titre 15 px + sous-ligne
+  // 13 px) + padding, comme la maquette 2026-12-08.
+  static constexpr int kUpdateBarH = 48;
 };
 
 #endif  // RUNNER_FLYOUT_WINDOW_H_

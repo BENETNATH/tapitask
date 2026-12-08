@@ -348,6 +348,25 @@ class _ChecklistsAppState extends State<ChecklistsApp>
     setState(() {});
     _openRequestedTask();
     _maybeShowBootUpdate();
+    _maybeShowUpdateDialog();
+  }
+
+  /// Spec 2026-12-08 : clic sur la ligne de mise à jour du flyout natif
+  /// (événement "openUpdate") — ouvre l'UpdateDialog EXISTANT en mode
+  /// legacy (même surface que le tap du badge home), jamais en proposition.
+  void _maybeShowUpdateDialog() {
+    if (!appState.openUpdateRequested) return;
+    appState.openUpdateRequested = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _navigatorKey.currentContext;
+      final info = appState.indicatorInfo ?? appState.updateInfo;
+      if (ctx == null || info == null) return;
+      showDialog<void>(
+        context: ctx,
+        builder: (_) => UpdateDialog(info: info),
+      );
+    });
   }
 
   void _openRequestedTask() {

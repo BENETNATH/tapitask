@@ -249,6 +249,11 @@ void FlyoutWindow::BuildControls() {
                           WS_CHILD | WS_VISIBLE | SS_CENTER | SS_NOPREFIX, 0,
                           0, 100, 20, window_, (HMENU)(INT_PTR)6, nullptr,
                           nullptr);
+  // Spec 2026-12-08 : ligne de tête « mise à jour » (owner-draw), créée
+  // CACHÉE — SetUpdateIndicator pilote sa visibilité (kind != "none").
+  update_btn_ = CreateWindowW(L"BUTTON", L"", WS_CHILD | BS_OWNERDRAW, 0, 0,
+                              100, kUpdateBarH, window_, (HMENU)(INT_PTR)9,
+                              nullptr, nullptr);
 
   SendMessage(pin_btn_, WM_SETFONT, (WPARAM)font_icons_, TRUE);
   SendMessage(open_btn_, WM_SETFONT, (WPARAM)font_icons_, TRUE);
@@ -258,6 +263,7 @@ void FlyoutWindow::BuildControls() {
   SendMessage(quick_add_, WM_SETFONT, (WPARAM)font_, TRUE);
   SendMessage(title_, WM_SETFONT, (WPARAM)font_bold_, TRUE);
   SendMessage(status_, WM_SETFONT, (WPARAM)font_small_, TRUE);
+  SendMessage(update_btn_, WM_SETFONT, (WPARAM)font_, TRUE);
 
   LVCOLUMN col = {};
   col.mask = LVCF_WIDTH;
@@ -272,7 +278,7 @@ void FlyoutWindow::BuildControls() {
       items_list_, GWLP_WNDPROC, (LONG_PTR)&FlyoutWindow::SubProc);
   SetWindowLongPtr(quick_add_, GWLP_USERDATA, (LONG_PTR)this);
   SetWindowLongPtr(items_list_, GWLP_USERDATA, (LONG_PTR)this);
-  for (HWND btn : {pin_btn_, open_btn_, close_btn_, add_btn_}) {
+  for (HWND btn : {pin_btn_, open_btn_, close_btn_, add_btn_, update_btn_}) {
     default_btn_proc_ = (WNDPROC)SetWindowLongPtr(
         btn, GWLP_WNDPROC, (LONG_PTR)&FlyoutWindow::SubProc);
     SetWindowLongPtr(btn, GWLP_USERDATA, (LONG_PTR)this);
@@ -380,10 +386,32 @@ void FlyoutWindow::UpdateData(const std::string& payload) {
   }
 }
 
-void FlyoutWindow::RebuildChips(int width) {
+void FlyoutWindow::SetUpdateIndicator(const std::string& kind,
+                                      const std::string& version,
+                                      const std::string& title,
+                                      const std::string& sub) {
+  // Spec 2026-12-08 : "none" masque la ligne ; sinon titre + version +
+  // sous-ligne localisés poussés par Dart (i18n FR/EN côté s.dart).
+  update_visible_ = kind != "none";
+  update_version_ = ToWide(version);
+  update_title_ = ToWide(title);
+  update_sub_ = ToWide(sub);
+  if (!window_) return;  // Create a échoué : rien à positionner.
+  if (update_btn_) {
+    ShowWindow(update_btn_, update_visible_ ? SW_SHOW : SW_HIDE);
+  }
+  // Le top des chips dépend de la ligne : re-layout pour la déplacer (ou la
+  // récupérer) sans attendre le prochain WM_SIZE.
+  RECT rc;
+  GetClientRect(window_, &rc);
+  Layout(rc.right, rc.bottom);
+}
+
+void FlyoutWindow::RebuildChips(int width, int top) {
   // C2.5 : pas de destruction/recréation des chips à chaque WM_SIZE —
-  // seulement si la largeur traitée a changé (ou si le jeu de listes a
-  // changé, via UpdateData).
+  // seulement si la largeur traitée (ou le top : la ligne de mise à jour
+  // 2026-12-08 les fait descendre) a changé, ou si le jeu de listes a
+  // changé (via UpdateData).
   size_t sig = 1469598103934665603ull;
   for (const auto& l : lists_) {
     for (unsigned char c : l.id) {
@@ -391,7 +419,8 @@ void FlyoutWindow::RebuildChips(int width) {
       sig *= 1099511628211ull;
     }
   }
-  if (width == last_chip_width_ && sig == last_chip_sig_) {
+  if (width == last_chip_width_ && top == last_chip_top_ &&
+      sig == last_chip_sig_) {
     // L'actif a changé à seul (sig/width identiques) : on invalide les
     // chips existants, pas de destruction/recréation.
     if (active_ != last_chip_active_) {
@@ -402,6 +431,7 @@ void FlyoutWindow::RebuildChips(int width) {
   }
   last_chip_width_ = width;
   last_chip_sig_ = sig;
+  last_chip_top_ = top;
   for (HWND chip : chips_) {
     hover_.erase(chip);
     DestroyWindow(chip);
@@ -414,7 +444,7 @@ void FlyoutWindow::RebuildChips(int width) {
     return;
   }
   int x = 8;
-  int y = 44;
+  int y = top;
   chips_rows_ = 1;
   for (const auto& list : lists_) {
     std::wstring label = ToWide(list.title);
@@ -480,7 +510,13 @@ void FlyoutWindow::Layout(int width, int height) {
   MoveWindow(open_btn_, width - 34 - margin - 36, y, 34, 30, TRUE);
   MoveWindow(title_, margin + 40, y + 3, width - 2 * margin - 118, 26, TRUE);
   y += 38;
-  RebuildChips(width);
+  // Spec 2026-12-08 : ligne de tête « mise à jour » au sommet de la liste
+  // (maquette) — absente (aucun pixel réservé) quand kind == "none".
+  if (update_visible_) {
+    MoveWindow(update_btn_, margin, y, width - 2 * margin, kUpdateBarH, TRUE);
+    y += kUpdateBarH + 4;
+  }
+  RebuildChips(width, y);
   y += chips_rows_ > 0 ? chips_rows_ * 32 : 4;
   int edit_h = 54;
   int add_h = 34;
@@ -676,6 +712,65 @@ void FlyoutWindow::DrawListItem(const DRAWITEMSTRUCT* dis) {
   SelectObject(dc, old_font);
 }
 
+// Spec 2026-12-08 : ligne de tête « mise à jour » — fond teinté ambre
+// (maquette : 10 %, renforcé au survol/press), pastille ambre à gauche,
+// titre texte + version ambre gras, sous-ligne discrète. Même pattern GDI
+// que DrawChip : chaque brosse/pen créé est supprimé, SelectObject restauré.
+void FlyoutWindow::DrawUpdateBar(const DRAWITEMSTRUCT* dis) {
+  HDC dc = dis->hDC;
+  RECT rc = dis->rcItem;
+  const bool hovered = hover_[dis->hwndItem];
+  const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+  const COLORREF amber = RGB(245, 158, 11);
+  const int mix = (hovered || pressed) ? 16 : 10;
+  const COLORREF bg = RGB(
+      (GetRValue(c_bg_) * (100 - mix) + GetRValue(amber) * mix) / 100,
+      (GetGValue(c_bg_) * (100 - mix) + GetGValue(amber) * mix) / 100,
+      (GetBValue(c_bg_) * (100 - mix) + GetBValue(amber) * mix) / 100);
+  HBRUSH brush = CreateSolidBrush(bg);
+  FillRect(dc, &rc, brush);
+  DeleteObject(brush);
+  // Pastille ambre (9 px), centrée verticalement — mêmes bornes que la
+  // pastille de chip (kDot 8 px) dans DrawChip.
+  const int kPill = 9;
+  const int left = rc.left + 12;
+  const int cy = (rc.top + rc.bottom) / 2;
+  HBRUSH pill_brush = CreateSolidBrush(amber);
+  HPEN pill_pen = CreatePen(PS_SOLID, 1, amber);
+  HGDIOBJ old_pill_brush = SelectObject(dc, pill_brush);
+  HGDIOBJ old_pill_pen = SelectObject(dc, pill_pen);
+  Ellipse(dc, left, cy - kPill / 2, left + kPill - 1, cy + kPill / 2 - 1);
+  SelectObject(dc, old_pill_brush);
+  SelectObject(dc, old_pill_pen);
+  DeleteObject(pill_brush);
+  DeleteObject(pill_pen);
+  SetBkMode(dc, TRANSPARENT);
+  const int text_left = left + kPill + 8;
+  const int mid = rc.top + (rc.bottom - rc.top) / 2;
+  HGDIOBJ old_font = SelectObject(dc, font_);
+  // Ligne 1 : titre (texte) puis version (ambre, gras) — deux DrawTextW :
+  // le GDI ne change pas de couleur en milieu de ligne.
+  std::wstring title = ToWide(update_title_);
+  SIZE tsz = {};
+  GetTextExtentPoint32W(dc, title.c_str(), (int)title.size(), &tsz);
+  RECT trc = {text_left, rc.top + 4, rc.right - 8, mid};
+  SetTextColor(dc, c_text_);
+  DrawTextW(dc, title.c_str(), -1, &trc, DT_SINGLELINE | DT_END_ELLIPSIS);
+  std::wstring version = ToWide(update_version_);
+  int vleft = std::min(trc.left + tsz.cx, rc.right - 8);
+  RECT vrc = {vleft, rc.top + 4, rc.right - 8, mid};
+  SelectObject(dc, font_bold_);
+  SetTextColor(dc, amber);
+  DrawTextW(dc, version.c_str(), -1, &vrc, DT_SINGLELINE | DT_END_ELLIPSIS);
+  // Ligne 2 : sous-ligne discrète (état serveur exact / côté serveur).
+  RECT src = {text_left, mid, rc.right - 8, rc.bottom - 4};
+  SelectObject(dc, font_small_);
+  SetTextColor(dc, c_subtle_);
+  DrawTextW(dc, ToWide(update_sub_).c_str(), -1, &src,
+            DT_SINGLELINE | DT_END_ELLIPSIS);
+  SelectObject(dc, old_font);
+}
+
 RECT FlyoutWindow::CheckboxRectFor(const RECT& item_rect) const {
   // Rect exact de la case à cocher dessinée par DrawListItem, pour un item
   // dont le rect ligne (coords client) est `item_rect`. Centrée
@@ -710,7 +805,7 @@ LRESULT FlyoutWindow::SubProc(HWND hwnd, UINT message, WPARAM wparam,
       // Hover tracking for owner-drawn buttons (chips included).
       if (self->hover_.find(hwnd) != self->hover_.end() ||
           hwnd == self->pin_btn_ || hwnd == self->close_btn_ ||
-          hwnd == self->add_btn_) {
+          hwnd == self->add_btn_ || hwnd == self->update_btn_) {
         if (!self->hover_[hwnd]) {
           TRACKMOUSEEVENT tme = {};
           tme.cbSize = sizeof(tme);
@@ -823,6 +918,10 @@ LRESULT FlyoutWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam,
         DrawIconButton(dis, L"\uE710", accent);
         return TRUE;
       }
+      if (dis->CtlID == 9) {  // ligne de tête « mise à jour » (2026-12-08)
+        DrawUpdateBar(dis);
+        return TRUE;
+      }
       if (dis->CtlID >= 100) {  // chips
         size_t idx = dis->CtlID - 100;
         if (idx < lists_.size()) {
@@ -844,6 +943,9 @@ LRESULT FlyoutWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam,
       } else if (id == 8) {  // open app
         Hide();
         SendEvent("openApp");
+      } else if (id == 9) {  // ligne de mise à jour : ouvre l'écran de MAJ
+        Hide();
+        SendEvent("openUpdate");
       } else if (id == 1) {  // pin
         pinned_ = !pinned_;
         SetWindowPos(hwnd, pinned_ ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,

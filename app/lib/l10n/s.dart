@@ -206,6 +206,10 @@ class S {
     "serverUpdateRequired": "mise à jour serveur requise",
     "openRelease": "Ouvrir le release",
     "updateError": "Mise à jour échouée",
+    // --- indicateur tray/flyout (spec 2026-12-08) : titres de la ligne
+    // de tête du volet (les sous-lignes sont paramétrées plus bas).
+    "flyoutUpdateClient": "Mise à jour client dispo :",
+    "flyoutUpdateServer": "Mise à jour serveur dispo :",
     // --- mise à jour au démarrage (spec 2026-12-06 §6-§10) ---
     "updateDownloadBg":
         "La mise à jour se télécharge en arrière-plan. Vous pouvez continuer à travailler.",
@@ -482,6 +486,8 @@ class S {
     "serverLabel": "Server",
     "serverUpdateRequired": "server update required",
     "openRelease": "Open the release",
+    "flyoutUpdateClient": "Client update available:",
+    "flyoutUpdateServer": "Server update available:",
     "updateError": "Update failed",
     // --- startup update (spec 2026-12-06 §6-§10) ---
     "updateDownloadBg":
@@ -761,6 +767,8 @@ class S {
   static String get serverLabel => t("serverLabel");
   static String get serverUpdateRequired => t("serverUpdateRequired");
   static String get openRelease => t("openRelease");
+  static String get flyoutUpdateClient => t("flyoutUpdateClient");
+  static String get flyoutUpdateServer => t("flyoutUpdateServer");
   static String get updateError => t("updateError");
 
   // --- mise à jour au démarrage (spec 2026-12-06 §6-§10) ---
@@ -907,6 +915,18 @@ class S {
   static String badgeClientUpdate(String from, String to) => locale == "en"
       ? "App update: v$from → v$to"
       : "App à mettre à jour : v$from → v$to";
+
+  // --- spec 2026-12-08 : sous-lignes de la ligne de tête du flyout
+  // (état serveur exact côté client, côté serveur seul).
+  static String flyoutUpdateServerCompatible(String server) => locale == "en"
+      ? "server $server is compatible"
+      : "le serveur $server est compatible";
+  static String flyoutUpdateServerBehind(String server) => locale == "en"
+      ? "server $server has an update"
+      : "le serveur $server a une mise à jour";
+  static String get flyoutUpdateServerAdmin => locale == "en"
+      ? "server-side, contact your admin"
+      : "côté serveur, contactez l'admin";
 
   /// Taille lisible (panneau de progression, état 2) : « 24 Mo » / « 24 MB ».
   static String formatSize(int bytes) {

@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:io";
 
 import "package:flutter/foundation.dart";
@@ -5,6 +6,7 @@ import "package:flutter/services.dart";
 import "package:tray_manager/tray_manager.dart";
 import "package:window_manager/window_manager.dart";
 
+import "../data/update_indicator.dart";
 import "../l10n/s.dart";
 import "../state/app_state.dart";
 import "flyout_bridge.dart";
@@ -23,6 +25,9 @@ class TrayController {
   Window? _window;
   bool _quitting = false;
   bool _initialized = false;
+  // Spec 2026-12-08 : l'icône tray ne commute que lorsqu'un badge est
+  // réellement ajouté/retiré (pas à chaque notification d'état).
+  bool _trayBadged = false;
 
   TrayController(this.state);
 
@@ -69,6 +74,8 @@ class TrayController {
     });
     _updateTooltip();
     state.addListener(_updateTooltip);
+    // Spec 2026-12-08 : l'indicateur natif suit l'état de MAJ (tray + flyout).
+    state.addListener(_onIndicator);
 
     final menu = Menu.create();
     final flyoutItem =
@@ -99,10 +106,27 @@ class TrayController {
     // W1 : le volet suit immédiatement tout changement de réglage
     // (notamment hide_done) — refresh() est no-op hors Windows.
     state.onSettingsChanged = () => flyout.refresh();
+    _syncUpdateIndicator();
     _initialized = true;
   }
 
   bool get isInitialized => _initialized;
+
+  /// Spec 2026-12-08 : pousse le manifest d'indicateur au flyout natif et
+  /// commute l'icône tray (asset badge quand une MAJ existe). Windows seul :
+  /// pas d'asset badge pour le tray Linux.
+  void _onIndicator() => _syncUpdateIndicator();
+
+  void _syncUpdateIndicator() {
+    final ind = updateIndicatorFor(state.indicatorInfo);
+    unawaited(flyout.pushUpdateIndicator(ind));
+    if (Platform.isWindows && ind.isVisible != _trayBadged) {
+      _trayBadged = ind.isVisible;
+      _trayIcon?.icon = ImageAsset.fromAsset(ind.isVisible
+          ? "assets/tray_icon_badge.ico"
+          : "assets/tray_icon.ico");
+    }
+  }
 
   void _onWindowEvent(WindowEvent event) {
     // Close button hides to tray; the app keeps syncing in the background.
@@ -160,6 +184,7 @@ class TrayController {
     if (_quitting) return;
     _quitting = true;
     state.removeListener(_updateTooltip);
+    state.removeListener(_onIndicator);
     try {
       flyout.dispose();
     } catch (e) {
