@@ -162,4 +162,17 @@ void main() {
       expect((calls.last.arguments as Map)["kind"], "none");
     });
   });
+
+  test("une vérification sans réponse ne fait pas disparaître l'indicateur",
+      () async {
+    final db = AppDb.forTesting(NativeDatabase.memory());
+    final state = AppState(db: db);
+    final known = makeInfo(client: true);
+    state.setUpdateIndicator(known);
+    // Ce que renvoie checkForUpdates quand le réseau échoue.
+    state.setUpdateIndicator(makeInfo(latest: "", serverVersion: null));
+    expect(state.indicatorInfo, same(known));
+    expect(updateIndicatorFor(state.indicatorInfo).kind, "client");
+    await db.close();
+  });
 }

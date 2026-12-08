@@ -68,6 +68,9 @@ class AppState extends ChangeNotifier {
   UpdateInfo? indicatorInfo;
 
   void setUpdateIndicator(UpdateInfo? info) {
+    // Vérification sans réponse (réseau, serveur muet) : on ne sait rien de
+    // nouveau, l'indicateur garde le dernier état connu.
+    if (info != null && info.latest.isEmpty) return;
     indicatorInfo = info;
     notifyListeners();
   }
