@@ -1,6 +1,6 @@
 # Spec 2026-12-08 — Volet Windows : chips « fantôme » des listes épinglées (style B)
 
-**Statut** : à implémenter.
+**Statut** : implémentée (05d2a7a), non compilée ni vérifiée sur Windows.
 **Périmètre** : `app/windows/runner/flyout_window.cpp` — fonction `DrawChip`
 UNIQUEMENT. Aucun changement de signature, aucun changement de paint cycle
 (WM_DRAWITEM/RebuildChips/SubProc intouchés), zéro changement Dart.

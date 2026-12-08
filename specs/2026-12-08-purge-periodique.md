@@ -23,12 +23,18 @@ qu'au startup. Décision : tâche périodique applicative en process.
   cron externe. Multi-workers : chaque worker purge — DELETE idempotents,
   sans risque (le hub WebSocket impose déjà un worker unique, avertissement
   startup existant).
-- **MD-3 — Startup.** `PURGE_ON_STARTUP` (défaut `1`/`true`/`yes`, comme
-  `DISABLE_REGISTRATION`) : purge au boot = comportement S5 actuel élargi aux
-  trois purges. `0` → job 24 h seul.
+- **MD-3 — Startup.** `PURGE_ON_STARTUP` (défaut vrai ; valeurs truthy
+  `1`/`true`/`yes`, mêmes que `DISABLE_REGISTRATION`, dont le défaut est
+  faux) : purge au boot = comportement S5 actuel élargi aux trois purges.
+  `0` → job 24 h seul. Un échec de la purge au boot est journalisé et ne
+  bloque pas le démarrage (le job 24 h réessaie).
+- **Bornes.** `PURGE_CHANGE_LOG_DAYS` et `PURGE_TOMBSTONE_DAYS` valent au
+  moins 1 : une valeur nulle ou négative purgerait tout au cycle suivant ;
+  le serveur refuse alors de démarrer (RuntimeError au chargement de la
+  config, comme `JWT_SECRET`).
 - **MD-4 — change_log > `PURGE_CHANGE_LOG_DAYS` (90 j, défaut explicite).**
   Table d'audit technique, borne conservateur. `/admin/audit` lit la table
-  sans jointure → les lignes purgéées disparaissent simplement du journal.
+  sans jointure → les lignes purgées disparaissent simplement du journal.
   Les lignes change_log d'une liste purgée (pas de FK) restent jusqu'à leur
   purge 90 j — accepté.
 - **MD-5 — Tombstones > `PURGE_TOMBSTONE_DAYS` (30 j, défaut explicite).**

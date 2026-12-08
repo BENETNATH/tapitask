@@ -1,6 +1,7 @@
 # Spec 2026-11-27 — Badge « Mise à jour requise » au boot (client vs serveur)
 
-**Statut** : à implémenter — en attente de validation user (amendée le 2026-12-07, v2).
+**Statut** : implémentée (d45636a, v2 amendée le 2026-12-07). Le menu ⋮
+de MD-5 ne s'applique que sous 600 logiques.
 
 ## Amendement v2 (2026-12-07) — relecture contre le lot D
 

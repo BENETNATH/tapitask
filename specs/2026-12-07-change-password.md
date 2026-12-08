@@ -13,7 +13,7 @@ sessions). `change-email` existe comme modèle d'action step-up authentifiée.
 - **MD-1 — Forme.** `POST /auth/change-password` (pas `PATCH /me` : `/me`
   porte les settings ; POST pour l'action, symétrique avec `/auth/change-email`
   que `login_screen`/réglages utilisent déjà). Guard : bearer
-  (`get_principal`, JWT ou clé API — comme toutes les routes authentifiées).
+  (`get_principal`) **limité aux sessions JWT** — voir l'amendement.
 - **MD-2 — Révocation des sessions (DÉCISION CENTRALE).** Révoquer TOUS les
   `refresh_tokens` du user (`UPDATE revoked=true`) — y compris la session
   courante — ET renvoyer de nouveaux tokens pour la session courante
@@ -33,10 +33,9 @@ sessions). `change-email` existe comme modèle d'action step-up authentifiée.
   (« Invalid credentials », même message que le login — pas d'oracle).
   `new_password == current_password` → 400. Ordre : vérifier le current
   D'ABORD (comme `change-email`, audit lot T).
-- **MD-5 — Pas de rate-limit ni TOTP sur cet endpoint** (hors spec,
-  documenté) : il exige déjà bearer + mot de passe actuel valide (argon2) ;
-  un token volé donne de toute façon accès à tout le compte. Le lockout
-  existant couvre `/auth/login`.
+- **MD-5 — Remplacée par l'amendement ci-dessous.** La version initiale
+  écartait rate-limit et TOTP au motif qu'un token volé donne déjà accès
+  au compte ; c'est faux pour cet endpoint, qui émet une session neuve.
 - **MD-6 — Client Flutter.** `ApiClient.changePassword(current, new)` :
   POST authentifié, persiste les nouveaux tokens (même chemin que login).
   Défense : réponse 200 SANS tokens (serveur plus ancien) → tokens nuls +
@@ -62,4 +61,17 @@ sessions). `change-email` existe comme modèle d'action step-up authentifiée.
 - Réinitialisation forgot-password par email (flux SMTP séparé).
 - Révocation des clés API au changement de mdp (le reset admin le fait ;
   la spec le scope aux refresh tokens — à réévaluer si audit le demande).
-- Exigence TOTP step-up (MD-5).
+- (Exigence TOTP : désormais dans le périmètre, voir l'amendement.)
+
+## Amendement 2026-12-08 — mêmes protections que change-email
+
+Le succès émet une session complète (nouveaux tokens). Sans protection,
+une session volée ou une clé d'API non lecture seule pouvait deviner le
+mot de passe actuel sans limite puis obtenir un JWT. L'endpoint reprend
+donc les protections de `/auth/change-email` :
+- limiteur par IP (`RATE_LIMIT_PER_MINUTE`, 429 au-delà) ;
+- 403 si l'appel n'est pas authentifié par une session JWT (clé d'API
+  refusée) ;
+- code TOTP exigé quand la 2FA est activée (`totp_code`), vérifié après
+  le mot de passe (401 sinon). L'app affiche le champ « Code 2FA » dans
+  le dialogue quand la 2FA est activée.

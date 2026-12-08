@@ -1,6 +1,8 @@
 # Exposition web — gate d'authentification, URL serveur pré-remplie, inscription fermable
 
-Statut : prête pour implémentation
+Statut : implémentée (5c83b48, 0274f80). Après connexion, la pile se
+réduit au gate (route "/") : une expiration de session ramène à l'écran
+de connexion.
 Date : 2026-12-07
 Type : sécurité / UX publique
 
