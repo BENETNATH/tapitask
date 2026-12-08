@@ -812,6 +812,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   final _current = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
+  final _totp = TextEditingController();
   String? _error;
   bool _busy = false;
 
@@ -820,6 +821,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     _current.dispose();
     _new.dispose();
     _confirm.dispose();
+    _totp.dispose();
     super.dispose();
   }
 
@@ -834,7 +836,9 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await widget.state.api.changePassword(_current.text, _new.text);
+      final code = _totp.text.trim();
+      await widget.state.api.changePassword(_current.text, _new.text,
+          totpCode: code.isEmpty ? null : code);
       if (!mounted) return;
       nav.pop();
       if (widget.state.api.accessToken == null) {
@@ -848,7 +852,9 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
           SnackBar(content: Text(S.passwordChanged)));
     } on ApiException catch (e) {
       _error = switch (e.status) {
-        401 => S.currentPasswordWrong,
+        401 => widget.state.totp
+            ? S.passwordOrTotpInvalid
+            : S.currentPasswordWrong,
         400 => S.newPasswordInvalid,
         _ => S.loginFailed(e),
       };
@@ -886,6 +892,14 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             obscureText: true,
             decoration: InputDecoration(labelText: S.confirmPassword),
           ),
+          if (widget.state.totp) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _totp,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: S.totpCode),
+            ),
+          ],
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

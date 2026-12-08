@@ -91,6 +91,7 @@ def _spawn_auth_email(coro) -> None:
 _login_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE)
 _register_limiter = RateLimiter(5)
 _change_email_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE)
+_change_password_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE)
 # MD-3 (prod3) : /verify-email est borné (5/min par clé client).
 _verify_email_limiter = RateLimiter(5)
 # Failed-login lockout: {key: (count, first_failure_monotonic)}.
@@ -439,6 +440,7 @@ async def change_email(
 
 @router.post("/change-password", response_model=TokenOut)
 async def change_password(
+    request: Request,
     data: ChangePasswordIn,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
@@ -450,6 +452,11 @@ async def change_password(
     autres appareils doivent se reconnecter, celui-ci continue sans
     interruption. Le commit (hash + révocation + nouveau refresh) est
     atomique : `_issue_tokens` committe l'ensemble."""
+    await _change_password_limiter.check(f"change-password:{client_key(request)}")
+    # Le succès émet une session complète : une clé d'API ne doit pas
+    # pouvoir s'échanger contre un JWT en connaissant le mot de passe.
+    if principal.via != "jwt":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Session utilisateur requise")
     result = await session.execute(select(User).where(User.id == principal.user_id))
     user = result.scalar_one_or_none()
     if user is None:
@@ -459,6 +466,10 @@ async def change_password(
     # générique — même détail que le login, pas d'oracle.
     if not verify_password(user.password_hash, data.current_password):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
+    if user.totp_secret and not (
+        data.totp_code and verify_totp(user.totp_secret, data.totp_code)
+    ):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code 2FA requis ou invalide")
     if data.new_password == data.current_password:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

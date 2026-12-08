@@ -47,6 +47,7 @@ class ChangePasswordIn(BaseModel):
     # règle que RegisterIn, mécanisme adapté (spec 2026-12-07 MD-3).
     current_password: str
     new_password: str
+    totp_code: str | None = None
 
 
 class ChangeEmailIn(BaseModel):

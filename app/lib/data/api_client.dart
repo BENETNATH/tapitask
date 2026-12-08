@@ -211,10 +211,12 @@ class ApiClient {
   /// login. Défense : 200 SANS tokens (serveur plus ancien) → session
   /// courante révoquée, tokens nuls + onSessionExpired (C2.7), comme un
   /// refresh 401.
-  Future<void> changePassword(String currentPassword, String newPassword) async {
+  Future<void> changePassword(String currentPassword, String newPassword,
+      {String? totpCode}) async {
     final r = await post("/auth/change-password", {
       "current_password": currentPassword,
       "new_password": newPassword,
+      if (totpCode != null) "totp_code": totpCode,
     });
     final token = r["access_token"];
     if (token == null || token.toString().isEmpty) {

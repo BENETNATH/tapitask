@@ -194,4 +194,34 @@ void main() {
     expect(find.text("LOGIN"), findsOneWidget);
     await state.db.close();
   });
+
+  testWidgets("2FA activée : champ code affiché et envoyé (totp_code)",
+      (tester) async {
+    S.setLocale("fr");
+    final calls = <String>[];
+    final state = await _state(_handler(calls, (body) => http.Response(
+        jsonEncode({"access_token": "a2", "refresh_token": "r2"}), 200)));
+    state.totp = true;
+    await _pumpSettings(tester, state);
+    await tester.scrollUntilVisible(find.text(S.changePassword), 300);
+    await tester.tap(find.text(S.changePassword));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(4));
+    await tester.enterText(find.byType(TextField).at(0), "AncienPassw0rd!x");
+    await tester.enterText(find.byType(TextField).at(1), "NouveauPassw0rd!x");
+    await tester.enterText(find.byType(TextField).at(2), "NouveauPassw0rd!x");
+    await tester.enterText(find.byType(TextField).at(3), " 123456 ");
+    await tester.tap(find.text(S.ok));
+    await tester.pumpAndSettle();
+
+    final cp = calls.where((c) => c.startsWith("POST /auth/change-password"));
+    expect(
+        jsonDecode(cp.single.split(" ").skip(2).join(" ")) as Map<String, dynamic>,
+        {
+          "current_password": "AncienPassw0rd!x",
+          "new_password": "NouveauPassw0rd!x",
+          "totp_code": "123456",
+        });
+    await state.db.close();
+  });
 }
