@@ -750,13 +750,13 @@ void FlyoutWindow::DrawUpdateBar(const DRAWITEMSTRUCT* dis) {
   HGDIOBJ old_font = SelectObject(dc, font_);
   // Ligne 1 : titre (texte) puis version (ambre, gras) — deux DrawTextW :
   // le GDI ne change pas de couleur en milieu de ligne.
-  std::wstring title = ToWide(update_title_);
+  const std::wstring& title = update_title_;
   SIZE tsz = {};
   GetTextExtentPoint32W(dc, title.c_str(), (int)title.size(), &tsz);
   RECT trc = {text_left, rc.top + 4, rc.right - 8, mid};
   SetTextColor(dc, c_text_);
   DrawTextW(dc, title.c_str(), -1, &trc, DT_SINGLELINE | DT_END_ELLIPSIS);
-  std::wstring version = ToWide(update_version_);
+  const std::wstring& version = update_version_;
   int vleft = std::min(trc.left + tsz.cx, rc.right - 8);
   RECT vrc = {vleft, rc.top + 4, rc.right - 8, mid};
   SelectObject(dc, font_bold_);
@@ -766,7 +766,7 @@ void FlyoutWindow::DrawUpdateBar(const DRAWITEMSTRUCT* dis) {
   RECT src = {text_left, mid, rc.right - 8, rc.bottom - 4};
   SelectObject(dc, font_small_);
   SetTextColor(dc, c_subtle_);
-  DrawTextW(dc, ToWide(update_sub_).c_str(), -1, &src,
+  DrawTextW(dc, update_sub_.c_str(), -1, &src,
             DT_SINGLELINE | DT_END_ELLIPSIS);
   SelectObject(dc, old_font);
 }
