@@ -338,8 +338,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final scheme = Theme.of(context).colorScheme;
-    // Badge « Mise à jour requise » (spec 2026-11-27) : résultat du check de
-    // boot uniquement (MD-4) — null = aucune surface.
+    // Badge « Mise à jour requise » : résultat du check de boot uniquement ;
+    // null = aucune surface.
     final updateInfo = state.updateInfo;
     final badge = updateBadge(updateInfo);
     return CallbackShortcuts(
@@ -430,8 +430,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       builder: (_) => AdminScreen(state: widget.state)),
                 ),
               ),
-            // Badge « Mise à jour requise » (MD-1/AM-5) : AVANT settings,
-            // APRÈS [admin].
+            // Badge « Mise à jour requise » : après [admin], avant settings.
             if (badge != null && updateInfo != null)
               _updateBadgeAction(updateInfo, badge),
             IconButton(
@@ -484,11 +483,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openSearch() => Navigator.push(context,
       MaterialPageRoute(builder: (_) => SearchScreen(state: widget.state)));
 
-  /// Badge « Mise à jour requise » (spec 2026-11-27, MD-1/MD-2) : icône +
-  /// tooltip tapable (même pattern que les aides des réglages : Tooltip +
-  /// InkWell — hover desktop = tooltip, tap = action). Le tap ouvre
-  /// l'UpdateDialog EXISTANT en mode legacy (AM-2 : onDownload null, jamais
-  /// en proposition — pas de conflit avec le flux du lot D).
+  /// Badge « Mise à jour requise » : icône + tooltip tapable (Tooltip +
+  /// InkWell, comme les aides des réglages : survol sur bureau = tooltip,
+  /// tap = action). Le tap ouvre l'UpdateDialog en mode legacy
+  /// (onDownload null), jamais en proposition : pas de conflit avec le
+  /// téléchargement proposé au démarrage.
   Widget _updateBadgeAction(UpdateInfo info, UpdateBadge badge) => Tooltip(
         message: badge.lines.join("\n"),
         preferBelow: false,

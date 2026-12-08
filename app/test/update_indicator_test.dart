@@ -1,6 +1,6 @@
-// Spec 2026-12-08 (tray update indicator) : mapping d'état porté au natif
-// (tray + ligne de tête du flyout). Fonctions pures + notification sur le
-// channel existant "tapitask/win32" (dédup par changement d'état).
+// Indicateur de mise à jour du tray et du flyout : fonctions pures de
+// mapping + notification sur le canal "tapitask/win32" (dédupliquée par
+// changement d'état).
 import "package:drift/native.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";

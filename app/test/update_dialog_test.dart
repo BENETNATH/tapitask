@@ -72,7 +72,7 @@ void main() {
     expect(find.text(S.serverUpdateRequired), findsOneWidget);
   });
 
-  // ---- AM-3 (spec 2026-11-27 v2) : « Ouvrir la page release » en legacy ----
+  // ---- « Ouvrir la page release » en mode legacy ---------------------------
 
   /// Ordre de lecture (Range : même ligne → dx croissant, sinon dy croissant).
   bool isBefore(Offset a, Offset b) =>
@@ -85,7 +85,7 @@ void main() {
       serverRequired: true,
       serverVersion: "0.5.0");
 
-  testWidgets("AM-3 : mode legacy serveur-seul — « Ouvrir la page release » "
+  testWidgets("mode legacy serveur seul — « Ouvrir la page release » "
       "présent sur VM, avant « Fermer »", (tester) async {
     await pumpDialog(tester, serverOnlyInfo);
     expect(find.text(S.openRelease), findsOneWidget,
@@ -99,7 +99,7 @@ void main() {
             "[Ouvrir la page release] [Fermer]");
   });
 
-  testWidgets("AM-3 : clientAvailable non-web — ordre [Mettre à jour] "
+  testWidgets("clientAvailable hors web — ordre [Mettre à jour] "
       "[Ouvrir la page release] [Fermer]", (tester) async {
     await pumpDialog(
         tester,
@@ -116,7 +116,7 @@ void main() {
     expect(isBefore(release, close), isTrue);
   });
 
-  testWidgets("AM-3 : échec launchUrl → texte d'erreur dans le dialog",
+  testWidgets("échec launchUrl → message lisible dans le dialog",
       (tester) async {
     // Échec « schéma non géré » documenté par url_launcher : launchUrl
     // retourne false. Le channel est mocké — en testWidgets (fake async),
@@ -139,7 +139,7 @@ void main() {
         reason: "l'erreur s'affiche DANS le dialog, il reste ouvert");
   });
 
-  testWidgets("AM-2 : mode PROPOSITION inchangé — pas de « Ouvrir la page "
+  testWidgets("mode proposition inchangé — pas de « Ouvrir la page "
       "release » (le bouton « Télécharger » reste l'action prioritaire)",
       (tester) async {
     await tester.pumpWidget(MaterialApp(

@@ -25,7 +25,7 @@ def _no_null_bytes(v: str) -> str:
 
 # Blacklist « trop courants » — source unique partagée par register
 # (RegisterIn, via pydantic → 422) et /auth/change-password (l'endpoint
-# répond 400 avec un détail explicite ; spec 2026-12-07 MD-3).
+# répond 400 avec un détail explicite).
 COMMON_PASSWORDS = ("password123", "motdepasse123")
 
 
@@ -44,7 +44,7 @@ class RegisterIn(BaseModel):
 class ChangePasswordIn(BaseModel):
     # Robustesse du nouveau mot de passe (10–128 + COMMON_PASSWORDS) :
     # vérifiée par l'endpoint (400 + détail FR), pas par pydantic — même
-    # règle que RegisterIn, mécanisme adapté (spec 2026-12-07 MD-3).
+    # règle que RegisterIn, autre mécanisme.
     current_password: str
     new_password: str
     totp_code: str | None = None

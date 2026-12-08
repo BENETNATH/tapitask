@@ -25,8 +25,8 @@ class TrayController {
   Window? _window;
   bool _quitting = false;
   bool _initialized = false;
-  // Spec 2026-12-08 : l'icône tray ne commute que lorsqu'un badge est
-  // réellement ajouté/retiré (pas à chaque notification d'état).
+  // L'icône tray ne commute que lorsqu'un badge est réellement ajouté ou
+  // retiré, pas à chaque notification d'état.
   bool _trayBadged = false;
 
   TrayController(this.state);
@@ -74,7 +74,6 @@ class TrayController {
     });
     _updateTooltip();
     state.addListener(_updateTooltip);
-    // Spec 2026-12-08 : l'indicateur natif suit l'état de MAJ (tray + flyout).
     state.addListener(_onIndicator);
 
     final menu = Menu.create();
@@ -112,9 +111,9 @@ class TrayController {
 
   bool get isInitialized => _initialized;
 
-  /// Spec 2026-12-08 : pousse le manifest d'indicateur au flyout natif et
-  /// commute l'icône tray (asset badge quand une MAJ existe). Windows seul :
-  /// pas d'asset badge pour le tray Linux.
+  /// Pousse l'indicateur au flyout natif et commute l'icône tray (asset
+  /// badge quand une mise à jour existe). Windows seul : pas d'asset badge
+  /// pour le tray Linux.
   void _onIndicator() => _syncUpdateIndicator();
 
   void _syncUpdateIndicator() {

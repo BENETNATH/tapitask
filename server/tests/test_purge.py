@@ -1,4 +1,4 @@
-"""Purge périodique applicative (specs/2026-12-08-purge-periodique.md) —
+"""Purge périodique applicative :
 sélectivité temporelle, idempotence, effet zéro sur les données actives,
 câblage startup/boucle/lifespan/admin."""
 
@@ -77,7 +77,7 @@ async def _noop():
 @pytest.mark.asyncio
 async def test_tombstone_lists_selectivity_and_dependents():
     """Listes tombstoned > 30 j supprimées AVEC leurs dépendants (SQLite
-    n'applique pas les FK — suppression explicite, MD-5) ; tombstone récent
+    n'applique pas les FK : suppression explicite) ; tombstone récent
     et liste ACTIVE même ancienne (updated_at > 30 j, deleted=false)
     intactes."""
     user = await _make_user("tomb-listes@example.com")
@@ -380,7 +380,7 @@ async def test_purge_zero_effect_on_active_data():
 @pytest.mark.asyncio
 async def test_startup_purge_respects_flag(monkeypatch):
     """PURGE_ON_STARTUP=0 → _startup ne purge pas (comportement boot
-    optionnel) ; =1 → il purge (comportement S5 élargi)."""
+    optionnel) ; =1 → il purge."""
     user = await _make_user("boot@example.com")
     async with SessionLocal() as s:
         s.add(
@@ -460,7 +460,7 @@ async def test_startup_survives_purge_failure(monkeypatch, caplog):
 @pytest.mark.asyncio
 async def test_lifespan_starts_and_cancels_purge_task(monkeypatch):
     """Le lifespan démarre la tâche de purge et l'annule proprement à
-    l'shutdown."""
+    l'arrêt."""
     started = asyncio.Event()
     stopped = asyncio.Event()
 

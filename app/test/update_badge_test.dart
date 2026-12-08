@@ -1,15 +1,10 @@
-// Spec 2026-11-27 (amendée 2026-12-07, v2) — badge « Mise à jour requise »
-// au boot : fonction PURE updateBadge (MD-2), badge de l'AppBar du HomeScreen
-// (4 états + tap → UpdateDialog legacy), géométrie device-faithful 320
-// logique (MD-5 mesuré).
+// Badge « Mise à jour requise » au boot : fonction pure updateBadge, badge de
+// l'AppBar du HomeScreen (4 états + tap → UpdateDialog legacy), géométrie à
+// 320 et 1280 logiques.
 //
-// NOTE icônes (écart documenté, voir rapport) : la spec nomme
-// Icons.cloud_update_outlined / Icons.cloud_update — ces glyphes N'EXISTENT
-// pas dans la police Material Icons livrée avec le projet (vérifié : SDK
-// Flutter 3.50.0 et material_ui 1.11.0 ne les définissent pas). Remplacement
-// sémantiquement équivalent (AM-6 : nuage = serveur, contour = serveur seul,
-// plein = serveur + client) : cloud_sync_outlined / cloud_sync.
-// Icons.system_update_alt (client seul) est conservé tel que prévu par MD-2.
+// Icônes : cloud_sync_outlined (serveur seul), cloud_sync (serveur + client),
+// system_update_alt (client seul) ; les cloud_update_* de la spec n'existent
+// pas dans la police Material Icons du projet.
 import "package:drift/native.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:material_ui/material_ui.dart";
@@ -20,7 +15,7 @@ import "package:tapitask/state/app_state.dart";
 import "package:tapitask/ui/home_screen.dart";
 import "package:tapitask/ui/update_badge.dart";
 
-// Fixtures MD-2 : serveur 0.5.0 en retard, client 0.6.0, latest 0.7.0.
+// Fixtures : serveur 0.5.0 en retard, client 0.6.0, latest 0.7.0.
 const _serverOnly = UpdateInfo(
     clientAvailable: false,
     latest: "0.7.0",
@@ -49,7 +44,7 @@ void main() {
 
   // ---- unit : fonction pure updateBadge ------------------------------------
 
-  group("updateBadge — fonction pure (MD-2)", () {
+  group("updateBadge — fonction pure", () {
     test("latest vide (neutre) ou info absente → null", () {
       expect(updateBadge(_neutral), isNull);
       expect(updateBadge(null), isNull);
@@ -161,7 +156,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.cloud_sync_outlined));
       await tester.pumpAndSettle();
       expect(find.text(S.updates), findsOneWidget,
-          reason: "title du dialog existant (mode legacy, AM-2)");
+          reason: "title du dialog existant (mode legacy)");
       expect(find.text("Serveur 0.5.0"), findsOneWidget,
           reason: "la section serveur est déjà affichée par le dialog");
       expect(find.text(S.serverUpdateRequired), findsOneWidget);
@@ -170,20 +165,15 @@ void main() {
     });
   });
 
-  // ---- géométrie device-faithful 320 logique (MD-5) -------------------------
+  // ---- géométrie de l'AppBar ------------------------------------------------
 
   testWidgets(
       "géométrie 320 logique (640×1280 @2.0) : pire cas AM-5 (admin + badge) "
       "sans RenderFlex overflow — MD-5 appliqué après mesure", (tester) async {
-    // Mesure (spec MD-5 / AM-5, faite le 2026-12-07) : à 320 logiques,
-    // le PIRE CAS (checklist, today, calendar, search, admin, badge,
-    // settings = 7 × 48 px) déborde de 16 px → RenderFlex overflow mesuré
-    // (« A RenderFlex overflowed by 16 pixels on the right »). Remède
-    // imposé par MD-5 : PopupMenuButton ⋮ absorbant search + calendar (les
-    // 2 actions les moins critiques), conservant checklist, today, [admin],
-    // badge, settings → 6 × 48 = 288 px, plus 32 px de marge : le test
-    // verrouille cette géométrie (menu ⋮ + pas d'icônes search/calendar
-    // directes).
+    // À 320 logiques, le pire cas (checklist, today, calendar, search, admin,
+    // badge, settings = 7 × 48 px) déborde de 16 px. Le menu ⋮ absorbe
+    // search + calendar : checklist, today, admin, badge, settings et ⋮
+    // tiennent avec de la marge.
     tester.view.physicalSize = const Size(640, 1280);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
@@ -202,7 +192,7 @@ void main() {
             "à 320 logiques (MD-5)");
     // Le badge est bien présent dans le pire cas.
     expect(find.byIcon(Icons.cloud_sync), findsOneWidget);
-    // MD-5 : search + calendar vivent dans le menu ⋮, plus d'icônes directes.
+    // search + calendar vivent dans le menu ⋮, plus d'icônes directes.
     expect(find.byIcon(Icons.search), findsNothing);
     expect(find.byIcon(Icons.calendar_month_outlined), findsNothing);
     await tester.tap(find.byIcon(Icons.more_vert));

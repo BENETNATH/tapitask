@@ -249,8 +249,8 @@ void FlyoutWindow::BuildControls() {
                           WS_CHILD | WS_VISIBLE | SS_CENTER | SS_NOPREFIX, 0,
                           0, 100, 20, window_, (HMENU)(INT_PTR)6, nullptr,
                           nullptr);
-  // Spec 2026-12-08 : ligne de tête « mise à jour » (owner-draw), créée
-  // CACHÉE — SetUpdateIndicator pilote sa visibilité (kind != "none").
+  // Ligne de tête « mise à jour » (owner-draw), créée cachée :
+  // SetUpdateIndicator pilote sa visibilité (kind != "none").
   update_btn_ = CreateWindowW(L"BUTTON", L"", WS_CHILD | BS_OWNERDRAW, 0, 0,
                               100, kUpdateBarH, window_, (HMENU)(INT_PTR)9,
                               nullptr, nullptr);
@@ -390,8 +390,8 @@ void FlyoutWindow::SetUpdateIndicator(const std::string& kind,
                                       const std::string& version,
                                       const std::string& title,
                                       const std::string& sub) {
-  // Spec 2026-12-08 : "none" masque la ligne ; sinon titre + version +
-  // sous-ligne localisés poussés par Dart (i18n FR/EN côté s.dart).
+  // "none" masque la ligne ; sinon titre + version + sous-ligne, localisés
+  // côté Dart.
   update_visible_ = kind != "none";
   update_version_ = ToWide(version);
   update_title_ = ToWide(title);
@@ -410,7 +410,7 @@ void FlyoutWindow::SetUpdateIndicator(const std::string& kind,
 void FlyoutWindow::RebuildChips(int width, int top) {
   // C2.5 : pas de destruction/recréation des chips à chaque WM_SIZE —
   // seulement si la largeur traitée (ou le top : la ligne de mise à jour
-  // 2026-12-08 les fait descendre) a changé, ou si le jeu de listes a
+  // les fait descendre) a changé, ou si le jeu de listes a
   // changé (via UpdateData).
   size_t sig = 1469598103934665603ull;
   for (const auto& l : lists_) {
@@ -510,8 +510,8 @@ void FlyoutWindow::Layout(int width, int height) {
   MoveWindow(open_btn_, width - 34 - margin - 36, y, 34, 30, TRUE);
   MoveWindow(title_, margin + 40, y + 3, width - 2 * margin - 118, 26, TRUE);
   y += 38;
-  // Spec 2026-12-08 : ligne de tête « mise à jour » au sommet de la liste
-  // (maquette) — absente (aucun pixel réservé) quand kind == "none".
+  // Ligne de tête « mise à jour » au-dessus des chips ; aucun pixel réservé
+  // quand kind == "none".
   if (update_visible_) {
     MoveWindow(update_btn_, margin, y, width - 2 * margin, kUpdateBarH, TRUE);
     y += kUpdateBarH + 4;
@@ -592,7 +592,7 @@ void FlyoutWindow::DrawChip(const DRAWITEMSTRUCT* dis, const ListInfo& list,
     text = RGB(255, 255, 255);
     border = fill;
   } else {
-    // Puce « fantôme » (style B 2026-12-08) : fond transparent (= c_bg_),
+    // Puce « fantôme » : fond transparent (= c_bg_),
     // bordure 1 px ; hover/pressed renforcent la bordure, pressed ajoute le
     // texte accent.
     fill = (hovered || pressed) ? c_hover_ : c_bg_;
@@ -712,8 +712,8 @@ void FlyoutWindow::DrawListItem(const DRAWITEMSTRUCT* dis) {
   SelectObject(dc, old_font);
 }
 
-// Spec 2026-12-08 : ligne de tête « mise à jour » — fond teinté ambre
-// (maquette : 10 %, renforcé au survol/press), pastille ambre à gauche,
+// Ligne de tête « mise à jour » : fond teinté ambre (10 %, 16 % au
+// survol/appui), pastille ambre à gauche,
 // titre texte + version ambre gras, sous-ligne discrète. Même pattern GDI
 // que DrawChip : chaque brosse/pen créé est supprimé, SelectObject restauré.
 void FlyoutWindow::DrawUpdateBar(const DRAWITEMSTRUCT* dis) {
@@ -918,7 +918,7 @@ LRESULT FlyoutWindow::MessageHandler(HWND hwnd, UINT message, WPARAM wparam,
         DrawIconButton(dis, L"\uE710", accent);
         return TRUE;
       }
-      if (dis->CtlID == 9) {  // ligne de tête « mise à jour » (2026-12-08)
+      if (dis->CtlID == 9) {  // ligne de tête « mise à jour »
         DrawUpdateBar(dis);
         return TRUE;
       }

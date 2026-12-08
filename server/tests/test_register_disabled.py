@@ -1,4 +1,4 @@
-"""Spec 2026-12-07 §3 — flag serveur DISABLE_REGISTRATION.
+"""Flag serveur DISABLE_REGISTRATION.
 
 Quand le flag est vrai, POST /auth/register répond 403 avec un message clair
 (corps JSON {"detail": ...}) au lieu de créer un compte. Flag absent/faux →

@@ -30,7 +30,7 @@ _MEDIA_TYPES = {
     "windows-x64.zip": "application/zip",
     "android.apk": "application/vnd.android.package-archive",
 }
-# Audit F1 (2026-12-08) : hex sha256 — casse acceptée à la lecture, sortie
+# Hex sha256 : casse acceptée à la lecture, sortie
 # normalisée en minuscules (le client compare à l'hex Dart, minuscule).
 _SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 
@@ -76,7 +76,7 @@ def _sha256(name: str | None) -> str | None:
     Le serveur ne calcule JAMAIS la somme (il sert le contenu file-injecté) :
     paquet absent → None ; compagnon absent → None sans log (état normal — le
     client skippe alors sa vérification, comportement actuel) ; compagnon
-    illisible/corrompu → None + WARNING, jamais d'erreur 500 (MD-3).
+    illisible/corrompu → None + WARNING, jamais d'erreur 500.
 
     Pas de traversal : <name> vient de _PACKAGE_RE.fullmatch (ni « / », ni
     « .. » possibles dans la valeur)."""
@@ -102,7 +102,7 @@ def _sha256(name: str | None) -> str | None:
 async def latest_release():
     """§5.1 : version la plus récente publiée sur ce serveur, ses notes
     (texte brut) et les URLs de ses paquets (null si absent). Champs sha256
-    optionnels (audit F1) : somme du fichier compagnon de chaque paquet,
+    optionnels : somme du fichier compagnon de chaque paquet,
     null si le compagnon est absent ou invalide."""
     packages = _packages()
     if not packages:

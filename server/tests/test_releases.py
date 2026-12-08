@@ -130,7 +130,7 @@ async def test_latest_variable_vide_404(client, tmp_path, monkeypatch):
     assert (await client.get("/releases/latest")).status_code == 404
 
 
-# --- GET /releases/latest : sha256 par fichier compagnon (audit F1) -----------
+# --- GET /releases/latest : sha256 par fichier compagnon ----------------------
 
 
 @pytest.mark.asyncio
@@ -151,7 +151,7 @@ async def test_latest_sha256_compagnon_format_sha256sum(client, releases_dir):
 
 @pytest.mark.asyncio
 async def test_latest_sha256_hex_nu_accepte(client, releases_dir):
-    # Tolérance documentée (spec MD-2) : l'hex NU (ligne unique) passe le même
+    # Tolérance documentée : l'hex nu (ligne unique) passe le même
     # parser. Pas de paquet Windows → windows_sha256 null.
     _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)
     (releases_dir / "tapitask-v0.6.10-android.apk-sha256.txt").write_text(
@@ -223,7 +223,7 @@ async def test_latest_sha256_corrompu_null_plus_warn(
 
 @pytest.mark.asyncio
 async def test_latest_shape_complet_retrocompat(client, releases_dir):
-    # Rétro-compat (audit F1) : /latest répond TOUJOURS les 6 mêmes clés —
+    # Rétro-compat : /latest répond toujours les 6 mêmes clés :
     # les 4 historiques + les 2 sha256 optionnels. Rien n'est retiré ; un
     # client qui ignore des clés inconnues reste intact.
     _pkg(releases_dir, "tapitask-v0.6.10-android.apk", APK)

@@ -48,11 +48,10 @@ class AppState extends ChangeNotifier {
   /// ChecklistsApp en post-frameCallback, desktop uniquement.
   UpdateInfo? pendingBootUpdate;
 
-  /// Badge « Mise à jour requise » (spec 2026-11-27, AM-4) : résultat du
-  /// check de boot — posé quand `info.latest.isNotEmpty` (GitHub/serveur a
-  /// répondu, y compris serveur-seul, y compris web), null sinon (neutre /
-  /// échec réseau → pas de badge). Rôle distinct de [pendingBootUpdate]
-  /// (proposition boot du lot D) et de [updates] (contrôleur du flux client).
+  /// Badge « Mise à jour requise » : résultat du check de boot, posé quand
+  /// `info.latest` n'est pas vide (GitHub ou le serveur a répondu), null
+  /// sinon. Rôle distinct de [pendingBootUpdate] (proposition au démarrage)
+  /// et de [updates] (contrôleur du téléchargement).
   UpdateInfo? updateInfo;
 
   void setUpdateInfo(UpdateInfo? info) {
@@ -61,10 +60,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Spec 2026-12-08 : source de l'indicateur NATIF (tray + ligne de tête
-  /// du flyout) — posée par le check de boot ([setUpdateInfo]) et par le
-  /// check manuel des réglages, SANS toucher au badge home (réservé au
-  /// check de boot).
+  /// Source de l'indicateur natif (tray + ligne de tête du flyout) : posée
+  /// par le check de boot ([setUpdateInfo]) et par le check manuel des
+  /// réglages, sans toucher au badge de l'accueil (réservé au check de boot).
   UpdateInfo? indicatorInfo;
 
   void setUpdateIndicator(UpdateInfo? info) {
@@ -75,9 +73,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Spec 2026-12-08 : clic sur la ligne de mise à jour du flyout natif —
-  /// demande d'ouverture de l'UpdateDialog EXISTANT (mode legacy) dans la
-  /// fenêtre principale (restaure la fenêtre si elle était cachée).
+  /// Clic sur la ligne de mise à jour du flyout natif : demande l'ouverture
+  /// de l'UpdateDialog (mode legacy) dans la fenêtre principale, restaurée
+  /// si elle était cachée.
   bool openUpdateRequested = false;
 
   void requestOpenUpdate() {

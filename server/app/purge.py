@@ -29,12 +29,11 @@ PURGE_JITTER_RATIO = 0.1
 
 
 async def purge_expired_refresh_tokens() -> int:
-    """S5 (prod4) : purge des refresh_tokens expirés ou révoqués — hygiène
+    """Purge des refresh_tokens expirés ou révoqués : hygiène
     qui borne la table (les refresh déjà invalidés n'ont plus leur place en
     base). Un seul DELETE : le fonctionnement (prise de possession
     conditionnelle) est déjà garanti par /refresh, la purge n'est qu'un
-    nettoiement. Déplacée de main.py (spec 2026-12-08) sans changement de
-    comportement."""
+    nettoyage."""
     async with SessionLocal() as session:
         result = await session.execute(
             delete(RefreshToken).where(
@@ -52,7 +51,8 @@ async def purge_tombstones() -> int:
     supprimés EXPLICITEMENT : SQLite n'applique pas les FK (pas de
     CASCADE), Postgres cascaderait — même résultat des deux côtés.
     Compromis sync assumé : un client inactif plus longtemps que la borne
-    ne reçoit plus la tombstone (fantôme local) — spec 2026-12-08 MD-8."""
+    ne reçoit plus la tombstone (fantôme local), voir
+    specs/2026-12-08-purge-periodique.md."""
     cutoff = utcnow() - timedelta(days=settings.PURGE_TOMBSTONE_DAYS)
     async with SessionLocal() as session:
         tombstoned = select(Checklist.id).where(
@@ -78,8 +78,8 @@ async def purge_tombstones() -> int:
 
 
 async def purge_change_log() -> int:
-    """change_log plus vieux que PURGE_CHANGE_LOG_DAYS jours — table d'audit
-    technique, borne conservateur (audit 2026-12-08-deep F2). /admin/audit
+    """change_log plus vieux que PURGE_CHANGE_LOG_DAYS jours — journal
+    technique, borne conservatrice. /admin/audit
     lit la table sans jointure : les lignes purgées disparaissent
     simplement du journal."""
     cutoff = utcnow() - timedelta(days=settings.PURGE_CHANGE_LOG_DAYS)
@@ -92,8 +92,8 @@ async def purge_change_log() -> int:
 
 
 async def run_purge() -> dict[str, int]:
-    """Les trois purges en un appel — startup (PURGE_ON_STARTUP), job
-    périodique 24 h et POST /admin/purge partagent cette home."""
+    """Les trois purges en un appel, partagé par le startup
+    (PURGE_ON_STARTUP), le job périodique 24 h et POST /admin/purge."""
     counts = {
         "refresh_tokens": await purge_expired_refresh_tokens(),
         "tombstones": await purge_tombstones(),

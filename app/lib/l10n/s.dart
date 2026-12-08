@@ -62,7 +62,7 @@ class S {
     "emptyList": "Liste vide",
     "listTitleFallback": "Liste",
     "createOneBelow": "Créez-en une avec le bouton ci-dessous",
-    // --- badge « mise à jour » (spec 2026-11-27, MD-5 : menu ⋮) ---
+    // --- badge « mise à jour », menu ⋮ de l'AppBar ---
     "moreActions": "Plus d'actions",
     "search": "Rechercher (Ctrl+F)",
     "searchHint": "Rechercher dans toutes les listes…",
@@ -206,8 +206,8 @@ class S {
     "serverUpdateRequired": "mise à jour serveur requise",
     "openRelease": "Ouvrir le release",
     "updateError": "Mise à jour échouée",
-    // --- indicateur tray/flyout (spec 2026-12-08) : titres de la ligne
-    // de tête du volet (les sous-lignes sont paramétrées plus bas).
+    // --- indicateur tray/flyout : titres de la ligne de tête du volet (les
+    // sous-lignes sont paramétrées plus bas).
     "flyoutUpdateClient": "Mise à jour client dispo :",
     "flyoutUpdateServer": "Mise à jour serveur dispo :",
     // --- mise à jour au démarrage (spec 2026-12-06 §6-§10) ---
@@ -267,7 +267,7 @@ class S {
     "passwordOrTotpInvalid": "Mot de passe ou code 2FA incorrect",
     "emailAlreadyUsed": "Cet email est déjà utilisé",
     "emailVerifyUnavailable": "Vérification email indisponible sur ce serveur",
-    // --- changement de mot de passe (spec 2026-12-07) ---
+    // --- changement de mot de passe ---
     "changePassword": "Changer le mot de passe",
     "confirmPassword": "Confirmer le nouveau mot de passe",
     "passwordMismatch": "Les deux mots de passe ne correspondent pas",
@@ -351,7 +351,7 @@ class S {
     "emptyList": "Empty list",
     "listTitleFallback": "List",
     "createOneBelow": "Create one with the button below",
-    // --- update badge (spec 2026-11-27, MD-5 : ⋮ menu) ---
+    // --- update badge, AppBar ⋮ menu ---
     "moreActions": "More actions",
     "search": "Search (Ctrl+F)",
     "searchHint": "Search all lists…",
@@ -543,7 +543,7 @@ class S {
     "passwordOrTotpInvalid": "Wrong password or 2FA code",
     "emailAlreadyUsed": "This email is already in use",
     "emailVerifyUnavailable": "Email verification unavailable on this server",
-    // --- change password (spec 2026-12-07) ---
+    // --- change password ---
     "changePassword": "Change password",
     "confirmPassword": "Confirm new password",
     "passwordMismatch": "Passwords do not match",
@@ -816,7 +816,7 @@ class S {
   static String get emailAlreadyUsed => t("emailAlreadyUsed");
   static String get emailVerifyUnavailable => t("emailVerifyUnavailable");
 
-  // --- changement de mot de passe (spec 2026-12-07) ---
+  // --- changement de mot de passe ---
   static String get changePassword => t("changePassword");
   static String get confirmPassword => t("confirmPassword");
   static String get passwordMismatch => t("passwordMismatch");
@@ -907,8 +907,8 @@ class S {
       ? "Installing Tapitask $version…"
       : "Installation de Tapitask $version…";
 
-  // --- badge « mise à jour » au boot (spec 2026-11-27, MD-2) : lignes du
-  // tooltip, une par côté en retard.
+  // --- badge « mise à jour » au boot : lignes du tooltip, une par côté en
+  // retard.
   static String badgeServerUpdate(String from, String to) => locale == "en"
       ? "Server update: v$from → v$to"
       : "Serveur à mettre à jour : v$from → v$to";
@@ -916,8 +916,8 @@ class S {
       ? "App update: v$from → v$to"
       : "App à mettre à jour : v$from → v$to";
 
-  // --- spec 2026-12-08 : sous-lignes de la ligne de tête du flyout
-  // (état serveur exact côté client, côté serveur seul).
+  // --- sous-lignes de la ligne de tête du flyout (état serveur exact côté
+  // client, côté serveur seul).
   static String flyoutUpdateServerCompatible(String server) => locale == "en"
       ? "server $server is compatible"
       : "le serveur $server est compatible";

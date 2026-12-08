@@ -217,12 +217,10 @@ class _InsecureServerBanner extends StatelessWidget {
   }
 }
 
-/// Spec 2026-12-07 §1 : gate d'authentification STRICT au boot —
-/// HomeScreen uniquement si une session (token restauré) existe, sinon
-/// LoginScreen (pas de mode hors-ligne anonyme au premier boot). Le gate
+/// Gate d'authentification strict : HomeScreen seulement si une session
+/// existe, sinon LoginScreen (pas de mode hors ligne anonyme). Le gate
 /// écoute [AppState] : un refresh 401 (tokens nuls par ApiClient +
-/// notification handleSessionExpired) le fait basculer vers login sans
-/// framework de routage ajouté.
+/// handleSessionExpired) le fait basculer vers l'écran de connexion.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.state});
 
@@ -310,9 +308,9 @@ Future<void> _checkUpdatesAtBoot() async {
   final client = http.Client();
   try {
     final info = await checkForUpdates(client: client, api: appState.api);
-    // Badge « Mise à jour requise » (spec 2026-11-27, MD-4) : posé dès que
-    // la source de versions a répondu — TOUJOURS (y compris serveur-seul,
-    // y compris web) ; null en cas neutre/échec → pas de badge.
+    // Badge « Mise à jour requise » : posé dès que la source de versions a
+    // répondu, y compris serveur seul et sur web ; réponse neutre ou échec →
+    // pas de badge.
     if (info.latest.isNotEmpty) appState.setUpdateInfo(info);
     if (!shouldShowBootUpdateDialog(
         clientAvailable: info.clientAvailable,
@@ -363,9 +361,9 @@ class _ChecklistsAppState extends State<ChecklistsApp>
     _maybeShowUpdateDialog();
   }
 
-  /// Spec 2026-12-08 : clic sur la ligne de mise à jour du flyout natif
-  /// (événement "openUpdate") — ouvre l'UpdateDialog EXISTANT en mode
-  /// legacy (même surface que le tap du badge home), jamais en proposition.
+  /// Clic sur la ligne de mise à jour du flyout natif (événement
+  /// "openUpdate") : ouvre l'UpdateDialog en mode legacy, comme le tap du
+  /// badge de l'accueil, jamais en proposition.
   void _maybeShowUpdateDialog() {
     if (!appState.openUpdateRequested) return;
     appState.openUpdateRequested = false;
@@ -498,8 +496,7 @@ class _ChecklistsAppState extends State<ChecklistsApp>
       // home: au lieu de initialRoute — le fallback "/" du moteur résout
       // toujours, quelle que soit l'initial route envoyée (launcher "/",
       // widget "tapitask://home" / "tapitask://quickadd/<id>"). Le gate
-      // (spec 2026-12-07 §1) résout HomeScreen ou LoginScreen selon la
-      // session restaurée.
+      // résout HomeScreen ou LoginScreen selon la session restaurée.
       home: AuthGate(state: appState),
       routes: appRoutes,
     );

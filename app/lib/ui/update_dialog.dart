@@ -10,9 +10,9 @@ import "../platform/update_opener_web.dart"
 /// Dialog compact « Mises à jour » (spec §B.4).
 /// - « App {appVersion} » + (si dispo) « {latest} disponible — {notes} »
 ///   + bouton « Mettre à jour » (Windows §B.5 / Android §B.6).
-/// - Mode legacy : bouton « Ouvrir la page release » sur TOUTES les
-///   plateformes hors web (AM-3, spec 2026-11-27 v2 : url_launcher ; le
-///   chemin web garde le lien openReleasePage).
+/// - Mode legacy : bouton « Ouvrir la page release » sur toutes les
+///   plateformes hors web (url_launcher ; le web garde le lien
+///   openReleasePage).
 /// - « Serveur {serverVersion} » + (si requis) « mise à jour serveur
 ///   requise » (texte, pas d'action : le serveur se met à jour sur l'infra).
 ///
@@ -148,11 +148,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
         ],
       ),
       actions: [
-        // AM-3 (spec 2026-11-27 v2) : ordre legacy = [Mettre à jour si
-        // clientAvailable non-web] [Ouvrir la page release] [Fermer].
-        // Le mode proposition (ci-dessus) est inchangé.
+        // Ordre legacy : [Mettre à jour (client disponible, hors web)]
+        // [Ouvrir la page release] [Fermer].
         if (!kIsWeb && widget.info.clientAvailable)
-          // C1.5 : bouton désactivé + spinner pendant le téléchargement.
+          // Désactivé, avec spinner, pendant le téléchargement.
           TextButton(
               onPressed: _updating ? null : _runUpdate,
               child: _updating
@@ -161,7 +160,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : Text(S.updateButton)),
         if (kIsWeb)
-          // Chemin web : inchangé (MD-3 — openReleasePage, pas d'installer).
+          // Web : lien openReleasePage, pas d'installeur.
           GestureDetector(
             onTap: () => openReleasePage(kReleasePageUrl),
             child: Text(

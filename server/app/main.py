@@ -44,8 +44,8 @@ SERVER_VERSION = read_server_version()
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     await _startup()
-    # Purge périodique applicative en process (spec 2026-12-08) : démarrée
-    # ici, annulée proprement à l'shutdown.
+    # Purge périodique applicative en process : démarrée ici, annulée
+    # proprement à l'arrêt.
     purge_task = asyncio.create_task(purge_loop())
     try:
         yield

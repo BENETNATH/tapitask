@@ -38,8 +38,8 @@ class FlyoutWindow {
   void Hide();
   bool visible() const { return visible_; }
   void UpdateData(const std::string& payload);
-  // Spec 2026-12-08 : manifest d'indicateur de mise à jour (Dart → natif,
-  // channel "tapitask/win32"). |kind| "none" masque la ligne de tête ; sinon
+  // Indicateur de mise à jour poussé par Dart (canal "tapitask/win32").
+  // |kind| "none" masque la ligne de tête ; sinon
   // la ligne affiche |title| + |version| (ambre gras) + |sub| (sous-ligne).
   void SetUpdateIndicator(const std::string& kind,
                           const std::string& version,
@@ -94,8 +94,8 @@ class FlyoutWindow {
   HWND quick_add_ = nullptr;
   HWND add_btn_ = nullptr;
   HWND status_ = nullptr;
-  // Spec 2026-12-08 : ligne de tête « mise à jour » (owner-draw, CtlID 9),
-  // créée cachée — ShowWindow piloté par SetUpdateIndicator.
+  // Ligne de tête « mise à jour » (owner-draw, CtlID 9), créée cachée ;
+  // ShowWindow piloté par SetUpdateIndicator.
   HWND update_btn_ = nullptr;
   HFONT font_ = nullptr;
   HFONT font_small_ = nullptr;
@@ -127,7 +127,7 @@ class FlyoutWindow {
   std::wstring delete_label_ = L"Supprimer";
   std::wstring empty_label_ = L"Rien à faire";
   std::wstring no_lists_label_ = L"Épinglez des listes dans l'application.";
-  // Spec 2026-12-08 : contenu localisé de la ligne de tête (poussé par Dart).
+  // Contenu localisé de la ligne de tête, poussé par Dart.
   bool update_visible_ = false;
   std::wstring update_title_;
   std::wstring update_version_;
@@ -149,7 +149,7 @@ class FlyoutWindow {
   static constexpr int kDefaultWidth = 360;
   static constexpr int kDefaultHeight = 520;
   // Hauteur de la ligne de tête : deux lignes (titre 15 px + sous-ligne
-  // 13 px) + padding, comme la maquette 2026-12-08.
+  // 13 px) + padding.
   static constexpr int kUpdateBarH = 48;
 };
 

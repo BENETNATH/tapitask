@@ -43,7 +43,7 @@ jobs:
         working-directory: app/build/windows/x64/runner
         # sha256sum n'existe pas sur windows-latest → Get-FileHash ; sortie
         # au MÊME format sha256sum : <hex64 minuscules>  <nom> + LF final.
-        # Le serveur publie ce compagnon sur /releases/latest (audit F1) ;
+        # Le serveur publie ce compagnon sur /releases/latest ;
         # le transfert vers RELEASES_DIR est manuel (opérationnel, hors repo).
         run: |
           $zip = "tapitask-${{ github.ref_name }}-windows-x64.zip"
@@ -95,7 +95,7 @@ jobs:
       - name: Fichier compagnon sha256 (vérification côté client)
         working-directory: app/build/app/outputs/flutter-apk
         # Format sha256sum : <hex64>  <nom>. Le serveur publie ce compagnon
-        # sur /releases/latest (audit F1) ; transfert vers RELEASES_DIR manuel.
+        # sur /releases/latest ; transfert vers RELEASES_DIR manuel.
         run: |
           apk="tapitask-${{ github.ref_name }}-android.apk"
           sha256sum "$apk" > "$apk-sha256.txt"

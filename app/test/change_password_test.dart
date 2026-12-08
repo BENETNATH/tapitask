@@ -1,5 +1,5 @@
-// Spec 2026-12-07-change-password : ligne « Changer le mot de passe » de
-// la section Compte + dialogue (actuel / nouveau / confirmation) : payload
+// Ligne « Changer le mot de passe » de la section Compte + dialogue
+// (actuel / nouveau / confirmation, code 2FA si activée) : payload
 // exact, erreurs 401/400 avec strings dédiées, persistance des nouveaux
 // tokens, mismatch local, callback session-expired si le serveur ne
 // renvoie pas de tokens.

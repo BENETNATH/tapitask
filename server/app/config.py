@@ -33,7 +33,7 @@ class Settings:
     ADMIN_EMAIL: str = os.environ.get("ADMIN_EMAIL", "")
     ADMIN_PASSWORD: str = os.environ.get("ADMIN_PASSWORD", "")
 
-    # --- Instance publique (spec 2026-12-07 §3) ---
+    # --- Instance publique ---
     # Ferme POST /auth/register (403). Défaut false : compat solo selfhost
     # inchangée ; l'activation (DISABLE_REGISTRATION=true) se fait côté
     # stack Docker. Valeurs truthy : 1 / true / yes (insensible à la casse).
@@ -81,19 +81,19 @@ class Settings:
     # /releases répondent 404 ; aucune valeur par défaut (pas de dossier créé).
     RELEASES_DIR: str = os.environ.get("RELEASES_DIR", "")
 
-    # --- Purge applicative (audit 2026-12-08-deep F2, spec 2026-12-08) ---
+    # --- Purge applicative ---
     # Job périodique en process (24 h + jitter ≤ 10 %) : tombstones,
     # change_log, refresh expirés/révoqués. PURGE_ON_STARTUP (défaut vrai) :
     # purge aussi au boot ; 0 → job 24 h seul.
     PURGE_ON_STARTUP: bool = os.environ.get(
         "PURGE_ON_STARTUP", "1"
     ).strip().lower() in ("1", "true", "yes")
-    # Rétention du change_log (table d'audit technique, conservateur).
+    # Rétention du change_log (journal technique).
     PURGE_CHANGE_LOG_DAYS: int = int(os.environ.get("PURGE_CHANGE_LOG_DAYS", "90"))
     # Rétention des tombstones (listes/items deleted=true) : un client
     # inactif plus longtemps que cette borne ne reçoit plus la tombstone
     # (fantôme local, résurrection possible s'il pousse une édition sur un
-    # id purgé) — compromis documenté spec 2026-12-08 MD-8.
+    # id purgé) : compromis documenté dans specs/2026-12-08-purge-periodique.md.
     PURGE_TOMBSTONE_DAYS: int = int(os.environ.get("PURGE_TOMBSTONE_DAYS", "30"))
 
 

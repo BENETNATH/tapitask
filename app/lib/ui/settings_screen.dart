@@ -234,8 +234,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (!mounted) return;
     setState(() => _checkingUpdates = false);
-    // Spec 2026-12-08 : le check manuel nourrit aussi l'indicateur natif
-    // (tray + flyout) ; le badge home reste réservé au check de boot.
+    // Le check manuel nourrit aussi l'indicateur natif (tray + flyout) ; le
+    // badge de l'accueil reste réservé au check de boot.
     s.setUpdateIndicator(info);
     await showDialog<void>(
       context: context,
@@ -299,10 +299,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _EmailDialog(state: widget.state, pending: widget.state.pendingEmail != null),
       );
 
-  /// Changement de mot de passe (spec 2026-12-07) : dialogue 3 champs
-  /// (actuel, nouveau, confirmation). Succès → les nouveaux tokens sont
-  /// déjà persistés par ApiClient.changePassword + snackbar ; 401/400 →
-  /// message dédié dans le dialogue.
+  /// Changement de mot de passe : actuel, nouveau, confirmation (+ code 2FA
+  /// si activée). Succès → nouveaux tokens déjà persistés par
+  /// ApiClient.changePassword + snackbar ; 401/400 → message dans le
+  /// dialogue.
   Future<void> _showChangePasswordDialog() => showDialog<void>(
         context: context,
         builder: (context) => _ChangePasswordDialog(state: widget.state),
@@ -603,8 +603,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ? S.emailChangePending
                               : null),
                       _divider(),
-                      // Spec 2026-12-07 : changement de mot de passe
-                      // self-service (POST /auth/change-password).
                       _tapRow(S.changePassword, "", _showChangePasswordDialog),
                       _divider(),
                       _tapRow(
@@ -794,8 +792,8 @@ class _EmailDialogState extends State<_EmailDialog> {
   }
 }
 
-/// Dialogue changement de mot de passe (spec 2026-12-07) : actuel +
-/// nouveau + confirmation. Le serveur révoque tous les refresh tokens et
+/// Dialogue changement de mot de passe : actuel + nouveau + confirmation
+/// (+ code 2FA si activée). Le serveur révoque tous les refresh tokens et
 /// renvoie de nouveaux tokens pour la session courante — persistés par
 /// [ApiClient.changePassword] avant le retour ici. 401 = actuel faux,
 /// 400 = nouveau rejeté (règle register). Erreurs affichées dans le
@@ -842,9 +840,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       if (!mounted) return;
       nav.pop();
       if (widget.state.api.accessToken == null) {
-        // Défense (spec MD-6) : le serveur n'a pas renvoyé de tokens —
-        // session courante révoquée (onSessionExpired déjà tiré) → retour
-        // login, comme _logout.
+        // Le serveur n'a pas renvoyé de tokens : session courante révoquée
+        // (onSessionExpired déjà tiré) → retour login, comme _logout.
         nav.pushNamedAndRemoveUntil("/login", (route) => false);
         return;
       }

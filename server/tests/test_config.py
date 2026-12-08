@@ -124,7 +124,7 @@ def _print_disable_registration(
 
 
 def test_disable_registration_default_false():
-    """Spec 2026-12-07 §3 : défaut false (compat solo selfhost inchangée)."""
+    """Défaut false : une instance auto-hébergée existante reste ouverte."""
     r = _print_disable_registration({"JWT_SECRET": "a" * 32})
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "False", r.stdout
@@ -132,8 +132,8 @@ def test_disable_registration_default_false():
 
 @pytest.mark.parametrize("value", ["1", "true", "True", "TRUE", "yes", "Yes"])
 def test_disable_registration_truthy_values(value):
-    """Spec 2026-12-07 §3 : valeurs truthy true/1/yes (l'activation Docker
-    prévue par la spec utilise « true »)."""
+    """Valeurs truthy true/1/yes (les fichiers docker-compose utilisent
+    « true »)."""
     r = _print_disable_registration(
         {"JWT_SECRET": "a" * 32, "DISABLE_REGISTRATION": value}
     )

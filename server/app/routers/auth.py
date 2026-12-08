@@ -133,7 +133,7 @@ _REGISTER_UNIFORM_MESSAGE = (
     "Si ce compte existe, un email de vérification a été (re)envoyé."
 )
 
-# Spec 2026-12-07 §3 : inscription fermable sur une instance publique.
+# Inscription fermable sur une instance publique (DISABLE_REGISTRATION).
 _REGISTER_DISABLED_MESSAGE = "L'inscription est désactivée sur cette instance."
 
 
@@ -445,11 +445,11 @@ async def change_password(
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ):
-    """Changement de mot de passe self-service (spec 2026-12-07 MD-1/MD-2).
+    """Changement de mot de passe self-service.
 
-    MD-2 : TOUS les refresh tokens du compte sont révoqués (y compris la
-    session courante) puis de NOUVEAUX tokens sont émis pour elle — les
-    autres appareils doivent se reconnecter, celui-ci continue sans
+    Tous les refresh tokens du compte sont révoqués (session courante
+    comprise) puis de nouveaux tokens sont émis pour elle : les autres
+    appareils doivent se reconnecter, celui-ci continue sans
     interruption. Le commit (hash + révocation + nouveau refresh) est
     atomique : `_issue_tokens` committe l'ensemble."""
     await _change_password_limiter.check(f"change-password:{client_key(request)}")
@@ -461,9 +461,9 @@ async def change_password(
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
-    # Mot de passe actuel D'ABORD (même ordre que change-email, audit lot
-    # T) : un current faux ne doit rien reveler sur le nouveau. 401
-    # générique — même détail que le login, pas d'oracle.
+    # Mot de passe actuel d'abord (même ordre que change-email) : un actuel
+    # faux ne doit rien révéler sur le nouveau ni sur le TOTP. 401 générique,
+    # même détail que le login.
     if not verify_password(user.password_hash, data.current_password):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
     if user.totp_secret and not (
@@ -476,7 +476,7 @@ async def change_password(
             "Le nouveau mot de passe doit être différent de l'actuel",
         )
     # Même règle que register (RegisterIn : 10–128 caractères + blacklist
-    # commune) — ici en 400 avec détail explicite (spec MD-3).
+    # commune), ici en 400 avec un détail explicite.
     if not 10 <= len(data.new_password) <= 128:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

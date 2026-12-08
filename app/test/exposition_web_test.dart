@@ -1,6 +1,6 @@
-// Spec 2026-12-07 « exposition web » : §1 gate d'authentification au boot,
-// §2 URL serveur pré-remplie sur web, §3 le detail 403 du serveur ressort
-// tel quel via le client HTTP de l'app (affiché par l'écran de login).
+// Exposition web : gate d'authentification, URL serveur pré-remplie sur web,
+// detail du 403 serveur transmis tel quel par le client HTTP de l'app
+// (affiché par l'écran de connexion).
 import "dart:convert";
 
 import "package:drift/native.dart";
@@ -126,7 +126,7 @@ void main() {
     // câblage (le gate vit de la notification, pas du mécanisme réseau).
     state.api.onSessionExpired = state.handleSessionExpired;
     // reloadProfile touche sync.pollSeconds — sans init(), le late final
-    // sync n'existe pas (même motif que le test 1.4b d'audit_prod3).
+    // sync n'existe pas.
     state.sync = SyncService(api: state.api, db: state.db);
 
     await tester.pumpWidget(MaterialApp(home: AuthGate(state: state)));

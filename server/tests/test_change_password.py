@@ -1,11 +1,11 @@
-"""Changement de mot de passe self-service (POST /auth/change-password) —
-spec 2026-12-07-change-password.md.
+"""Changement de mot de passe self-service (POST /auth/change-password).
 
-Règles : même règle que register (10–128 caractères + blacklist
-`COMMON_PASSWORDS`), 401 générique si le mot de passe actuel est faux,
-400 si le nouveau est rejeté (court / blacklisté / identique). Révocation :
-TOUS les refresh tokens du compte (y compris la session courante) + de
-nouveaux tokens émis pour la session courante (MD-2)."""
+Même règle que register (10–128 caractères + blacklist `COMMON_PASSWORDS`),
+401 générique si le mot de passe actuel est faux, 400 si le nouveau est
+rejeté (court / blacklisté / identique). Tous les refresh tokens du compte
+sont révoqués (session courante comprise) et de nouveaux tokens sont émis
+pour la session courante. Mêmes protections que change-email : limiteur,
+TOTP si 2FA, session JWT uniquement."""
 
 from __future__ import annotations
 
@@ -49,11 +49,11 @@ async def _login_status(client, email: str, password: str) -> int:
 
 @pytest.mark.asyncio
 async def test_change_password_success_rotates_sessions(client):
-    """MD-2 : 200 + nouveaux tokens pour la session courante ; TOUS les
+    """200 + nouveaux tokens pour la session courante ; tous les
     anciens refresh (session courante comprise + « autre appareil ») sont
     révoqués ; le nouveau mot de passe marche, l'ancien est refusé."""
     tokens = await register(client, "cp1@example.com")
-    # Un second login = une second refresh token (« autre appareil »).
+    # Un second login = un second refresh token (« autre appareil »).
     other = await client.post(
         "/auth/login", json={"email": "cp1@example.com", "password": OLD}
     )
@@ -90,7 +90,7 @@ async def test_change_password_success_rotates_sessions(client):
 
 @pytest.mark.asyncio
 async def test_change_password_wrong_current_401(client):
-    """MD-4 : current faux → 401 générique (même détail que le login —
+    """Mot de passe actuel faux → 401 générique (même détail que le login,
     pas d'oracle) ; rien ne change (hash + session intacts)."""
     tokens = await register(client, "cp2@example.com")
     r = await _change(client, tokens, "MauvaisMdp!xxxx", NEW)
@@ -114,7 +114,7 @@ async def test_change_password_wrong_current_401(client):
 
 @pytest.mark.asyncio
 async def test_change_password_weak_new_400(client):
-    """MD-3/MD-4 : nouveau rejeté → 400 (même règle que register : trop
+    """Nouveau rejeté → 400 (même règle que register : trop
     court, blacklisté, trop long, identique à l'actuel) ; rien n'est écrit."""
     tokens = await register(client, "cp3@example.com")
     rejected = [

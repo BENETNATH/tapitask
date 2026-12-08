@@ -96,7 +96,7 @@ async def audit_log(
 
 @audit_router.post("/purge")
 async def trigger_purge(principal: Principal = Depends(require_admin)):
-    """Trigger manuel de la purge applicative (spec 2026-12-08) — même
+    """Déclenchement manuel de la purge applicative : même
     travail que le job périodique 24 h ; renvoie les comptages supprimés
     par table. Utile sur une base déjà encombrée sans attendre le tick."""
     return await run_purge()
