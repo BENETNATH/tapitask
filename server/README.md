@@ -35,7 +35,7 @@ Documentation interactive : `/docs` (Swagger), spec : `/openapi.json`.
 | Variable | Défaut | Comportement |
 |---|---|---|
 | `DISABLE_REGISTRATION` | `0` (faux) | `1`/`true`/`yes` → `POST /auth/register` répond 403 « L'inscription est désactivée sur cette instance. » (l'app affiche le message du serveur). À activer sur une instance publique. |
-| `PURGE_ON_STARTUP` · `PURGE_CHANGE_LOG_DAYS` · `PURGE_TOMBSTONE_DAYS` | `1` · `90` · `30` | Purge applicative (job en process toutes les 24 h ± 10 % de jitter, dans `app/purge.py`) : listes/items tombstoned depuis > 30 j, `change_log` > 90 j, refresh expirés/révoqués ; `PURGE_ON_STARTUP=1` (défaut) purge aussi au boot, un échec y est journalisé sans bloquer le démarrage ; déclenchement manuel : `POST /admin/purge`. |
+| `PURGE_ON_STARTUP` · `PURGE_CHANGE_LOG_DAYS` · `PURGE_TOMBSTONE_DAYS` | `1` · `90` · `30` | Purge applicative (job en process toutes les 24 h ± 10 % de jitter, dans `app/purge.py`) : listes/items tombstoned depuis > 30 j, `change_log` > 90 j, refresh expirés/révoqués ; rétentions d'au moins 1 jour (sinon refus de démarrer) ; `PURGE_ON_STARTUP=1` (défaut) purge aussi au boot, un échec y est journalisé sans bloquer le démarrage ; déclenchement manuel : `POST /admin/purge`. |
 
 Liste complète et commentée des variables : [`.env.example`](../.env.example) à la racine du dépôt.
 

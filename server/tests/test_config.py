@@ -148,3 +148,35 @@ def test_disable_registration_falsy_values(value):
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "False", r.stdout
+
+
+def _import_with_purge(extra_env: dict[str, str]) -> subprocess.CompletedProcess:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("TEST_ENV", "PURGE_CHANGE_LOG_DAYS", "PURGE_TOMBSTONE_DAYS")
+    }
+    env.update({"JWT_SECRET": "a" * 32, **extra_env})
+    env["PYTHONPATH"] = SERVER_DIR
+    return subprocess.run(
+        [sys.executable, "-c", "import app.config"],
+        cwd=SERVER_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+
+
+@pytest.mark.parametrize("var", ["PURGE_CHANGE_LOG_DAYS", "PURGE_TOMBSTONE_DAYS"])
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_purge_retention_below_one_day_rejected(var, value):
+    """Une rétention de 0 jour ou moins purgerait au prochain cycle toutes les
+    suppressions et tout le journal : refus au chargement de la config."""
+    r = _import_with_purge({var: value})
+    assert r.returncode != 0
+    assert "RuntimeError" in r.stderr and var in r.stderr, r.stderr
+
+
+def test_purge_retention_one_day_accepted():
+    r = _import_with_purge({"PURGE_CHANGE_LOG_DAYS": "1", "PURGE_TOMBSTONE_DAYS": "1"})
+    assert r.returncode == 0, r.stderr

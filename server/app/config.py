@@ -83,9 +83,8 @@ class Settings:
 
     # --- Purge applicative (audit 2026-12-08-deep F2, spec 2026-12-08) ---
     # Job périodique en process (24 h + jitter ≤ 10 %) : tombstones,
-    # change_log, refresh expirés/révoqués. PURGE_ON_STARTUP (défaut vrai,
-    # comme DISABLE_REGISTRATION) : purge aussi au boot — comportement S5
-    # (prod4) élargi aux trois purges. 0 → job 24 h seul.
+    # change_log, refresh expirés/révoqués. PURGE_ON_STARTUP (défaut vrai) :
+    # purge aussi au boot ; 0 → job 24 h seul.
     PURGE_ON_STARTUP: bool = os.environ.get(
         "PURGE_ON_STARTUP", "1"
     ).strip().lower() in ("1", "true", "yes")
@@ -99,6 +98,12 @@ class Settings:
 
 
 settings = Settings()
+
+# Une rétention nulle ou négative purgerait au prochain cycle toutes les
+# suppressions et tout le journal : erreur de configuration, refusée au boot.
+for _name in ("PURGE_CHANGE_LOG_DAYS", "PURGE_TOMBSTONE_DAYS"):
+    if getattr(settings, _name) < 1:
+        raise RuntimeError(f"{_name} doit valoir au moins 1 (jours de rétention)")
 
 if not settings.JWT_SECRET:
     raise RuntimeError("JWT_SECRET environment variable must be set")
