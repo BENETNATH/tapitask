@@ -928,6 +928,10 @@ class S {
       ? "server-side, contact your admin"
       : "côté serveur, contactez l'admin";
 
+  static String openReleaseFailed(String url) => locale == "en"
+      ? "Could not open a browser. Release page: $url"
+      : "Impossible d'ouvrir le navigateur. Page du release : $url";
+
   /// Taille lisible (panneau de progression, état 2) : « 24 Mo » / « 24 MB ».
   static String formatSize(int bytes) {
     final mb = bytes >> 20;

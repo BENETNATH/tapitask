@@ -130,7 +130,11 @@ void main() {
     await pumpDialog(tester, serverOnlyInfo);
     await tester.tap(find.text(S.openRelease));
     await tester.pumpAndSettle();
-    expect(find.textContaining(S.updateError), findsOneWidget);
+    expect(find.text(S.openReleaseFailed(kReleasePageUrl)), findsOneWidget,
+        reason: "message lisible, pas l'URL seule");
+    expect(find.textContaining(S.updateError), findsNothing,
+        reason: "aucune mise à jour n'a échoué : seule l'ouverture du "
+            "navigateur a échoué");
     expect(find.text(S.openRelease), findsOneWidget,
         reason: "l'erreur s'affiche DANS le dialog, il reste ouvert");
   });

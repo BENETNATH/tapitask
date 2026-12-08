@@ -59,7 +59,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     } catch (e) {
       // L'ancienne version reste intacte ; l'erreur s'affiche DANS le
       // dialog (le parent n'a plus d'état à pousser).
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = "${S.updateError} : $e");
     } finally {
       if (mounted) setState(() => _updating = false);
     }
@@ -103,17 +103,19 @@ class _UpdateDialogState extends State<UpdateDialog> {
     );
   }
 
-  /// AM-3 (spec 2026-11-27 v2) : « Ouvrir la page release » en mode legacy,
-  /// hors web (le chemin web garde [openReleasePage]). Échec de launchUrl
-  /// (schéma non géré, retour false ou exception) → texte d'erreur dans le
-  /// dialog via le champ [_error] existant.
+  /// « Ouvrir la page release » en mode legacy, hors web (le chemin web
+  /// garde [openReleasePage]). Si aucun navigateur ne s'ouvre (retour false
+  /// ou exception), le dialog donne l'adresse à ouvrir à la main.
   Future<void> _openReleasePage() async {
+    var ok = false;
     try {
-      final ok = await launchUrl(Uri.parse(kReleasePageUrl),
+      ok = await launchUrl(Uri.parse(kReleasePageUrl),
           mode: LaunchMode.externalApplication);
-      if (!ok && mounted) setState(() => _error = kReleasePageUrl);
     } catch (e) {
-      if (mounted) setState(() => _error = "$e");
+      debugPrint("tapitask: launchUrl failed: $e");
+    }
+    if (!ok && mounted) {
+      setState(() => _error = S.openReleaseFailed(kReleasePageUrl));
     }
   }
 
@@ -140,7 +142,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text("${S.updateError} : $_error",
+            Text(_error!,
                 style: const TextStyle(color: Colors.red)),
           ],
         ],
