@@ -748,25 +748,22 @@ void FlyoutWindow::DrawUpdateBar(const DRAWITEMSTRUCT* dis) {
   const int text_left = left + kPill + 8;
   const int mid = rc.top + (rc.bottom - rc.top) / 2;
   HGDIOBJ old_font = SelectObject(dc, font_);
-  // Ligne 1 : titre (texte) puis version (ambre, gras) — deux DrawTextW :
-  // le GDI ne change pas de couleur en milieu de ligne.
-  std::wstring title = ToWide(update_title_);
+  // L1 : titre — les champs sont deja larges (SetUpdateInfo convertit l'UTF-8)
   SIZE tsz = {};
-  GetTextExtentPoint32W(dc, title.c_str(), (int)title.size(), &tsz);
+  GetTextExtentPoint32W(dc, update_title_.c_str(), (int)update_title_.size(), &tsz);
   RECT trc = {text_left, rc.top + 4, rc.right - 8, mid};
   SetTextColor(dc, c_text_);
-  DrawTextW(dc, title.c_str(), -1, &trc, DT_SINGLELINE | DT_END_ELLIPSIS);
-  std::wstring version = ToWide(update_version_);
+  DrawTextW(dc, update_title_.c_str(), -1, &trc, DT_SINGLELINE | DT_END_ELLIPSIS);
   int vleft = std::min(trc.left + tsz.cx, rc.right - 8);
   RECT vrc = {vleft, rc.top + 4, rc.right - 8, mid};
   SelectObject(dc, font_bold_);
   SetTextColor(dc, amber);
-  DrawTextW(dc, version.c_str(), -1, &vrc, DT_SINGLELINE | DT_END_ELLIPSIS);
-  // Ligne 2 : sous-ligne discrète (état serveur exact / côté serveur).
+  DrawTextW(dc, update_version_.c_str(), -1, &vrc, DT_SINGLELINE | DT_END_ELLIPSIS);
+  // L2 : sous-ligne discrète (état serveur exact / côté serveur).
   RECT src = {text_left, mid, rc.right - 8, rc.bottom - 4};
   SelectObject(dc, font_small_);
   SetTextColor(dc, c_subtle_);
-  DrawTextW(dc, ToWide(update_sub_).c_str(), -1, &src,
+  DrawTextW(dc, update_sub_.c_str(), -1, &src,
             DT_SINGLELINE | DT_END_ELLIPSIS);
   SelectObject(dc, old_font);
 }
