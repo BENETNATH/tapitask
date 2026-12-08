@@ -798,12 +798,14 @@ class _EmailDialogState extends State<_EmailDialog> {
   }
 }
 
-/// Dialogue changement de mot de passe (spec 2026-12-07) : actuel +
-/// nouveau + confirmation. Le serveur révoque tous les refresh tokens et
-/// renvoie de nouveaux tokens pour la session courante — persistés par
-/// [ApiClient.changePassword] avant le retour ici. 401 = actuel faux,
-/// 400 = nouveau rejeté (règle register). Erreurs affichées dans le
-/// dialogue (même pattern que [_EmailDialog]).
+/// Dialogue changement de mot de passe (spec 2026-12-07, durci W2 audit
+/// 2026-12-08) : actuel + (code 2FA si activé) + nouveau + confirmation.
+/// Le serveur durci ne renvoie PLUS de jeton et révoque tous les refresh
+/// tokens du compte → retour login après succès (W2-5) ; la branche
+/// défense « serveur plus ancien » (tokens persistés + snackbar) est
+/// conservée. 401 = actuel faux ou code 2FA invalide, 400 = nouveau
+/// rejeté (règle register). Erreurs affichées dans le dialogue (même
+/// pattern que [_EmailDialog]).
 class _ChangePasswordDialog extends StatefulWidget {
   final AppState state;
   const _ChangePasswordDialog({required this.state});
@@ -814,6 +816,7 @@ class _ChangePasswordDialog extends StatefulWidget {
 
 class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   final _current = TextEditingController();
+  final _totp = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
   String? _error;
@@ -822,6 +825,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   @override
   void dispose() {
     _current.dispose();
+    _totp.dispose();
     _new.dispose();
     _confirm.dispose();
     super.dispose();
@@ -833,18 +837,22 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       setState(() => _error = S.passwordMismatch);
       return;
     }
+    final code = _totp.text.trim();
     _busy = true;
     // Capture avant le premier await : le contexte meurt au pop.
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await widget.state.api.changePassword(_current.text, _new.text);
+      await widget.state.api.changePassword(_current.text, _new.text,
+          totpCode: code.isEmpty ? null : code);
       if (!mounted) return;
       nav.pop();
       if (widget.state.api.accessToken == null) {
-        // Défense (spec MD-6) : le serveur n'a pas renvoyé de tokens —
-        // session courante révoquée (onSessionExpired déjà tiré) → retour
-        // login, comme _logout.
+        // W2-5 : serveur durci — aucun jeton en réponse et tous les
+        // refresh tokens du compte révoqués, session courante expirée
+        // (onSessionExpired déjà tiré) → retour login, comme _logout.
+        // (Cette branche était la défense MD-6 « serveur plus ancien » ;
+        // elle est devenue le chemin normal.)
         nav.pushNamedAndRemoveUntil("/login", (route) => false);
         return;
       }
@@ -852,7 +860,11 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
           SnackBar(content: Text(S.passwordChanged)));
     } on ApiException catch (e) {
       _error = switch (e.status) {
-        401 => S.currentPasswordWrong,
+        // W2-3 : 2FA activée, le 401 couvre aussi code absent/invalide
+        // (même mapping que [_EmailDialog]).
+        401 => widget.state.totp
+            ? S.passwordOrTotpInvalid
+            : S.currentPasswordWrong,
         400 => S.newPasswordInvalid,
         _ => S.loginFailed(e),
       };
@@ -878,6 +890,14 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             obscureText: true,
             decoration: InputDecoration(labelText: S.currentPassword),
           ),
+          if (widget.state.totp) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _totp,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: S.totpCode),
+            ),
+          ],
           const SizedBox(height: 8),
           TextField(
             controller: _new,

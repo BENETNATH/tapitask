@@ -205,16 +205,20 @@ class ApiClient {
     });
   }
 
-  /// Spec 2026-12-07 : changement de mot de passe — le serveur révoque
-  /// TOUS les refresh tokens du compte et renvoie de nouveaux tokens pour
-  /// la session courante (comme login) : persistés ici, même chemin que
-  /// login. Défense : 200 SANS tokens (serveur plus ancien) → session
-  /// courante révoquée, tokens nuls + onSessionExpired (C2.7), comme un
-  /// refresh 401.
-  Future<void> changePassword(String currentPassword, String newPassword) async {
+  /// Spec 2026-12-07 + W2 (audit 2026-12-08) : changement de mot de passe
+  /// — endpoint HUMAIN durci : le serveur n'émet PLUS de jeton (200 +
+  /// confirmation seule) et révoque TOUS les refresh tokens du compte (y
+  /// compris la session courante) → la branche « tokens nuls » ci-dessous
+  /// est le CHEMIN NORMAL (re-login, contrat W2-5). La branche « tokens
+  /// présents » ne sert plus qu'aux serveurs plus anciens (défense MD-6
+  /// conservée). [totpCode] exigé par le serveur si la 2FA du compte est
+  /// activée (W2-3).
+  Future<void> changePassword(String currentPassword, String newPassword,
+      {String? totpCode}) async {
     final r = await post("/auth/change-password", {
       "current_password": currentPassword,
       "new_password": newPassword,
+      if (totpCode != null) "totp_code": totpCode,
     });
     final token = r["access_token"];
     if (token == null || token.toString().isEmpty) {
