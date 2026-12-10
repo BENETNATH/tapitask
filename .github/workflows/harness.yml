@@ -22,10 +22,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Check commit messages
-        # head.sha et non HEAD : HEAD est le commit de merge synthétique de
-        # GitHub (refs/pull/N/merge), jamais conforme Conventional Commits.
         run: |
-          git log --format=%H%x00%B%x00 "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" \
+          git log --format=%H%x00%P%x00%B%x00 "${{ github.event.pull_request.base.sha }}..HEAD" \
             | python3 scripts/check_commits.py -
 
   # Les gates du harness sont testés en continu (review gate, check commits,
@@ -37,8 +35,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install pytest
-        run: pip install pytest
+      - name: Install pytest and ruff
+        run: pip install pytest ruff
       - name: Run gate tests
         run: python -m pytest scripts/tests -q
 
@@ -59,7 +57,7 @@ jobs:
             echo "Pas de code frontend — scan ignoré."
             exit 0
           fi
-          npx -y modern-web-guidance@1.0.2 legacy-scan . --json > mwg-report.json || true
+          npx -y modern-web-guidance@latest legacy-scan . --json > mwg-report.json || true
           python3 - <<'EOF'
           import json
           try:
