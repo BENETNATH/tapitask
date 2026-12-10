@@ -234,9 +234,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     if (!mounted) return;
     setState(() => _checkingUpdates = false);
-    // Le check manuel nourrit aussi l'indicateur natif (tray + flyout) ; le
-    // badge de l'accueil reste réservé au check de boot.
-    s.setUpdateIndicator(info);
+    // Spec 2026-12-08 : le check manuel nourrit aussi l'indicateur natif
+    // (tray + flyout) ; le badge home reste réservé au check de boot.
+    // Une vérification en échec (latest vide et pas de
+    // version serveur) ne doit PAS effacer l'indicateur existant.
+    if (info.latest.isNotEmpty || info.serverVersion != null) {
+      s.setUpdateIndicator(info);
+    }
     await showDialog<void>(
       context: context,
       builder: (context) => UpdateDialog(
@@ -299,10 +303,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _EmailDialog(state: widget.state, pending: widget.state.pendingEmail != null),
       );
 
-  /// Changement de mot de passe : actuel, nouveau, confirmation (+ code 2FA
-  /// si activée). Succès → nouveaux tokens déjà persistés par
-  /// ApiClient.changePassword + snackbar ; 401/400 → message dans le
-  /// dialogue.
+  /// Changement de mot de passe (spec 2026-12-07) : dialogue 3 champs
+  /// (actuel, nouveau, confirmation). Succès → les nouveaux tokens sont
+  /// déjà persistés par ApiClient.changePassword + snackbar ; 401/400 →
+  /// message dédié dans le dialogue.
   Future<void> _showChangePasswordDialog() => showDialog<void>(
         context: context,
         builder: (context) => _ChangePasswordDialog(state: widget.state),
@@ -603,6 +607,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ? S.emailChangePending
                               : null),
                       _divider(),
+                      // Spec 2026-12-07 : changement de mot de passe
+                      // self-service (POST /auth/change-password).
                       _tapRow(S.changePassword, "", _showChangePasswordDialog),
                       _divider(),
                       _tapRow(
@@ -792,12 +798,14 @@ class _EmailDialogState extends State<_EmailDialog> {
   }
 }
 
-/// Dialogue changement de mot de passe : actuel + nouveau + confirmation
-/// (+ code 2FA si activée). Le serveur révoque tous les refresh tokens et
-/// renvoie de nouveaux tokens pour la session courante — persistés par
-/// [ApiClient.changePassword] avant le retour ici. 401 = actuel faux,
-/// 400 = nouveau rejeté (règle register). Erreurs affichées dans le
-/// dialogue (même pattern que [_EmailDialog]).
+/// Dialogue changement de mot de passe : actuel + (code 2FA si activé) +
+/// nouveau + confirmation.
+/// Le serveur durci ne renvoie PLUS de jeton et révoque tous les refresh
+/// tokens du compte → retour login après succès ; la branche
+/// défense « serveur plus ancien » (tokens persistés + snackbar) est
+/// conservée. 401 = actuel faux ou code 2FA invalide, 400 = nouveau
+/// rejeté (règle register). Erreurs affichées dans le dialogue (même
+/// pattern que [_EmailDialog]).
 class _ChangePasswordDialog extends StatefulWidget {
   final AppState state;
   const _ChangePasswordDialog({required this.state});
@@ -808,18 +816,18 @@ class _ChangePasswordDialog extends StatefulWidget {
 
 class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   final _current = TextEditingController();
+  final _totp = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
-  final _totp = TextEditingController();
   String? _error;
   bool _busy = false;
 
   @override
   void dispose() {
     _current.dispose();
+    _totp.dispose();
     _new.dispose();
     _confirm.dispose();
-    _totp.dispose();
     super.dispose();
   }
 
@@ -829,18 +837,19 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       setState(() => _error = S.passwordMismatch);
       return;
     }
+    final code = _totp.text.trim();
     _busy = true;
     // Capture avant le premier await : le contexte meurt au pop.
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final code = _totp.text.trim();
       await widget.state.api.changePassword(_current.text, _new.text,
           totpCode: code.isEmpty ? null : code);
       if (!mounted) return;
       nav.pop();
       if (widget.state.api.accessToken == null) {
-        // Le serveur n'a pas renvoyé de tokens : session courante révoquée
+        // serveur durci — aucun jeton en réponse et tous les
+        // refresh tokens du compte révoqués, session courante expirée
         // (onSessionExpired déjà tiré) → retour login, comme _logout.
         nav.pushNamedAndRemoveUntil("/login", (route) => false);
         return;
@@ -849,6 +858,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
           SnackBar(content: Text(S.passwordChanged)));
     } on ApiException catch (e) {
       _error = switch (e.status) {
+        // 2FA activée, le 401 couvre aussi code absent/invalide
+        // (même mapping que [_EmailDialog]).
         401 => widget.state.totp
             ? S.passwordOrTotpInvalid
             : S.currentPasswordWrong,
@@ -877,6 +888,14 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             obscureText: true,
             decoration: InputDecoration(labelText: S.currentPassword),
           ),
+          if (widget.state.totp) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _totp,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: S.totpCode),
+            ),
+          ],
           const SizedBox(height: 8),
           TextField(
             controller: _new,
@@ -889,14 +908,6 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             obscureText: true,
             decoration: InputDecoration(labelText: S.confirmPassword),
           ),
-          if (widget.state.totp) ...[
-            const SizedBox(height: 8),
-            TextField(
-              controller: _totp,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: S.totpCode),
-            ),
-          ],
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

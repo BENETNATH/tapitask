@@ -21,7 +21,7 @@ class EmailVerificationRequired implements Exception {
   String toString() => "Email verification required";
 }
 
-/// Défaut de l'URL serveur : le define de build
+/// Spec 2026-12-07 §2 : défaut de l'URL serveur — le define de build
 /// (`--dart-define=SERVER_URL`) l'emporte, sinon l'origine de la page sur
 /// web (= le serveur dans un déploiement NPM/Cloudflare-Tunnel type), sinon
 /// vide (mobile : le champ reste à saisir, comportement inchangé).
@@ -88,7 +88,7 @@ class ApiClient {
   static Future<ApiClient> load() async {
     final prefs = await SharedPreferences.getInstance();
     // URL persistée (ce qui a servi à la connexion) sinon le défaut résolu
-    // (origine de la page sur web).
+    // (spec 2026-12-07 §2 : origine de la page sur web).
     final url = prefs.getString("server_url") ?? defaultServerUrl();
     final client = ApiClient(url);
     try {
@@ -205,11 +205,12 @@ class ApiClient {
     });
   }
 
-  /// Changement de mot de passe : le serveur révoque tous les refresh
-  /// tokens du compte et renvoie de nouveaux tokens pour la session
-  /// courante, persistés ici comme au login. Un 200 sans tokens (serveur
-  /// plus ancien) signifie que la session courante est révoquée : tokens
-  /// nuls + onSessionExpired, comme un refresh 401.
+  /// Changement de mot de passe — endpoint HUMAIN durci : le serveur n'émet PLUS de jeton (200 +
+  /// confirmation seule) et révoque TOUS les refresh tokens du compte (y
+  /// compris la session courante) → la branche « tokens nuls » ci-dessous
+  /// est le CHEMIN NORMAL (re-login). La branche « tokens présents » ne
+  /// sert plus qu'aux serveurs plus anciens. [totpCode] est exigé par le
+  /// serveur si la 2FA du compte est activée.
   Future<void> changePassword(String currentPassword, String newPassword,
       {String? totpCode}) async {
     final r = await post("/auth/change-password", {

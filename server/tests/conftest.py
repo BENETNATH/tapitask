@@ -22,9 +22,9 @@ async def setup_db():
     auth_router._register_limiter.hits.clear()
     auth_router._login_limiter.hits.clear()
     auth_router._change_email_limiter.hits.clear()
-    auth_router._change_password_limiter.hits.clear()
     auth_router._verify_email_limiter.hits.clear()
     auth_router._failed_logins.clear()
+    auth_router._change_pw_failures.clear()
     # 3.4 (prod3) : les tâches mail fire-and-forget de la boucle du test
     # précédent (pytest-asyncio : une boucle par test) ne s'exécuteront
     # jamais — les purger, sinon un drain asyncio.gather les attendrait

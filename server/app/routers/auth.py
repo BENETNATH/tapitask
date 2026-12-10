@@ -20,6 +20,7 @@ from ..schemas import (
     COMMON_PASSWORDS,
     ChangeEmailIn,
     ChangePasswordIn,
+    ChangePasswordOut,
     LoginIn,
     RefreshIn,
     RegisterIn,
@@ -91,40 +92,61 @@ def _spawn_auth_email(coro) -> None:
 _login_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE)
 _register_limiter = RateLimiter(5)
 _change_email_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE)
-_change_password_limiter = RateLimiter(settings.RATE_LIMIT_PER_MINUTE)
 # MD-3 (prod3) : /verify-email est borné (5/min par clé client).
 _verify_email_limiter = RateLimiter(5)
 # Failed-login lockout: {key: (count, first_failure_monotonic)}.
 # Entries expire after 15 minutes so an account is never locked forever
 # and the dict cannot grow unbounded.
 _FAILED_LOGINS_TTL = 900.0
+_FAILED_LOGINS_MAX = 10
 _failed_logins: dict[str, tuple[int, float]] = {}
 
+# Verrou change-password — 5 échecs / 10 min, DEUX seaux par requête (compte +
+# IP, cf. endpoint : les deux sont actifs). Même mécanique que
+# _failed_logins (compteur + fenêtre depuis le 1er échec), généralisée
+# ci-dessous ; réinitialisé dès que current_password est prouvé.
+_CHANGE_PW_MAX_FAILURES = 5
+_CHANGE_PW_TTL = 600.0
+_change_pw_failures: dict[str, tuple[int, float]] = {}
 
-def _register_failed_login(key: str) -> None:
+
+def _record_failure(bucket: dict[str, tuple[int, float]], key: str, ttl: float) -> None:
+    """Incrémente le compteur d'échecs d'une clé ; purge les entrées
+    expirées (cheap: bounded by distinct keys seen)."""
     import time
 
     now = time.monotonic()
-    # Purge expired entries (cheap: bounded by distinct keys seen).
-    for k in [
-        k for k, (_, t) in _failed_logins.items() if now - t > _FAILED_LOGINS_TTL
-    ]:
-        _failed_logins.pop(k, None)
-    count, _ = _failed_logins.get(key, (0, now))
-    _failed_logins[key] = (count + 1, now)
+    for k in [k for k, (_, t) in bucket.items() if now - t > ttl]:
+        bucket.pop(k, None)
+    count, _ = bucket.get(key, (0, now))
+    bucket[key] = (count + 1, now)
 
 
-def _is_locked_out(key: str) -> bool:
+def _is_bucket_locked(
+    bucket: dict[str, tuple[int, float]], key: str, ttl: float, max_failures: int
+) -> bool:
+    """True si la clé a atteint max_failures échecs dans la fenêtre ttl
+    (l'entrée expirée est retirée du bucket)."""
     import time
 
-    entry = _failed_logins.get(key)
+    entry = bucket.get(key)
     if entry is None:
         return False
     count, first = entry
-    if time.monotonic() - first > _FAILED_LOGINS_TTL:
-        _failed_logins.pop(key, None)
+    if time.monotonic() - first > ttl:
+        bucket.pop(key, None)
         return False
-    return count >= 10
+    return count >= max_failures
+
+
+def _register_failed_login(key: str) -> None:
+    _record_failure(_failed_logins, key, _FAILED_LOGINS_TTL)
+
+
+def _is_locked_out(key: str) -> bool:
+    return _is_bucket_locked(
+        _failed_logins, key, _FAILED_LOGINS_TTL, _FAILED_LOGINS_MAX
+    )
 
 
 # Same status AND body for a fresh and a repeat register: the caller must
@@ -438,38 +460,93 @@ async def change_email(
     return None
 
 
-@router.post("/change-password", response_model=TokenOut)
+@router.post("/change-password", response_model=ChangePasswordOut)
 async def change_password(
     request: Request,
     data: ChangePasswordIn,
     principal: Principal = Depends(get_principal),
     session: AsyncSession = Depends(get_session),
 ):
-    """Changement de mot de passe self-service.
+    """Changement de mot de passe self-service — endpoint HUMAIN durci
+    (spec 2026-12-08-change-password-w2, qui remplace le MD-5 de la spec 2026-12-07).
 
-    Tous les refresh tokens du compte sont révoqués (session courante
-    comprise) puis de nouveaux tokens sont émis pour elle : les autres
-    appareils doivent se reconnecter, celui-ci continue sans
-    interruption. Le commit (hash + révocation + nouveau refresh) est
-    atomique : `_issue_tokens` committe l'ensemble."""
-    await _change_password_limiter.check(f"change-password:{client_key(request)}")
-    # Le succès émet une session complète : une clé d'API ne doit pas
-    # pouvoir s'échanger contre un JWT en connaissant le mot de passe.
+    - clé d'API refusée (403) : la finalité = prouver la possession du
+      mot de passe courant, pas un canal d'automation ;
+    - verrou 5 échecs / 10 min par compte ET par IP (deux seaux actifs),
+      vérifié avant argon2 ; réinitialisé dès que current_password est
+      prouvé ;
+    - 2FA (TOTP) exigée si activée, comme login/change-email ;
+    - réponse SANS jeton (200 + confirmation) : TOUS les
+      refresh tokens du compte sont révoqués — chaque appareil (y compris
+      celui-ci) se reconnecte avec le nouveau mot de passe."""
+    log = logging.getLogger("tapitask")
+    ip = client_key(request)
+    # même garde que require_admin (via != "jwt") — une clé d'API
+    # (automation) n'a rien à faire sur un endpoint d'authentification
+    # humaine.
     if principal.via != "jwt":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Session utilisateur requise")
+        log.info(
+            "auth.change_password refused reason=api_key user=%s", principal.user_id
+        )
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Session required — API keys are not allowed on this endpoint",
+        )
     result = await session.execute(select(User).where(User.id == principal.user_id))
     user = result.scalar_one_or_none()
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
-    # Mot de passe actuel d'abord (même ordre que change-email) : un actuel
-    # faux ne doit rien révéler sur le nouveau ni sur le TOTP. 401 générique,
-    # même détail que le login.
+    # deux seaux INSÉPARABLES (compte + IP) — un 429 suffit. Le
+    # verrou est vérifié AVANT argon2 : le brute-force ne travaille pas.
+    ip_key = f"cpw:{ip}"
+    user_key = f"cpw-user:{principal.user_id}"
+    if _is_bucket_locked(
+        _change_pw_failures, ip_key, _CHANGE_PW_TTL, _CHANGE_PW_MAX_FAILURES
+    ) or _is_bucket_locked(
+        _change_pw_failures, user_key, _CHANGE_PW_TTL, _CHANGE_PW_MAX_FAILURES
+    ):
+        log.info(
+            "auth.change_password refused reason=locked_out user=%s ip=%s",
+            principal.user_id,
+            ip,
+        )
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts, try later"
+        )
+    # Mot de passe actuel TOUJOURS requis et vérifié EN PREMIER (même
+    # ordre que change-email, audit lot T) : un current faux ne doit rien
+    # révéler sur le nouveau. 401 générique — même détail que le login,
+    # pas d'oracle.
     if not verify_password(user.password_hash, data.current_password):
+        _record_failure(_change_pw_failures, ip_key, _CHANGE_PW_TTL)
+        _record_failure(_change_pw_failures, user_key, _CHANGE_PW_TTL)
+        log.info(
+            "auth.change_password refused reason=bad_current user=%s ip=%s",
+            principal.user_id,
+            ip,
+        )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid credentials")
+    # 2FA si activée — même motif que login/change-email (le mdp
+    # d'abord, puis le code ; « requis ou invalide » = pas d'oracle).
+    # L'échec TOTP compte dans le verrou (parité lot T : sans ça, un
+    # porteur de session + mdp valides a un oracle TOTP non borné).
     if user.totp_secret and not (
         data.totp_code and verify_totp(user.totp_secret, data.totp_code)
     ):
+        _record_failure(_change_pw_failures, ip_key, _CHANGE_PW_TTL)
+        _record_failure(_change_pw_failures, user_key, _CHANGE_PW_TTL)
+        log.info(
+            "auth.change_password refused reason=bad_totp user=%s ip=%s",
+            principal.user_id,
+            ip,
+        )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code 2FA requis ou invalide")
+    # current_password (et le TOTP éventuel) PROUVÉS : le compteur est
+    # réinitialisé. Les échecs comptés sont des échecs current/TOTP — un
+    # new_password rejeté ci-dessous (400) ne doit pas verrouiller plus
+    # longtemps que les 5 échecs de current prévus par le contrat.
+    _change_pw_failures.pop(ip_key, None)
+    _change_pw_failures.pop(user_key, None)
     if data.new_password == data.current_password:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -485,10 +562,16 @@ async def change_password(
     if data.new_password.lower() in COMMON_PASSWORDS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mot de passe trop courant")
     user.password_hash = hash_password(data.new_password)
+    # TOUS les refresh tokens du compte sont révoqués (y compris la session
+    # courante) ; plus de nouveaux tokens émis —
+    # la réponse est une confirmation seule ; commit atomique hash +
+    # révocation (avant : `_issue_tokens` committait l'ensemble).
     await session.execute(
         update(RefreshToken).where(RefreshToken.user_id == user.id).values(revoked=True)
     )
-    return await _issue_tokens(session, user)
+    await session.commit()
+    log.info("auth.change_password success user=%s ip=%s", user.id, ip)
+    return ChangePasswordOut()
 
 
 @router.post("/totp/setup", response_model=TotpSetupOut)

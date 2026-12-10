@@ -44,10 +44,22 @@ class RegisterIn(BaseModel):
 class ChangePasswordIn(BaseModel):
     # Robustesse du nouveau mot de passe (10–128 + COMMON_PASSWORDS) :
     # vérifiée par l'endpoint (400 + détail FR), pas par pydantic — même
-    # règle que RegisterIn, autre mécanisme.
+    # règle que RegisterIn, mécanisme adapté (spec 2026-12-07 MD-3).
+    # current_password RESTE requis (absent →
+    # refus validation) ; totp_code obligatoire si le compte a la 2FA
+    # activée (exigé par l'endpoint, comme LoginIn/ChangeEmailIn).
     current_password: str
     new_password: str
     totp_code: str | None = None
+
+
+class ChangePasswordOut(BaseModel):
+    """Confirmation seule — plus AUCUN jeton en réponse (l'endpoint
+    prouve la possession du mot de passe courant ; émettre une session
+    était trop large pour cet usage). Tous les refresh tokens du compte
+    sont révoqués : chaque appareil se reconnecte."""
+
+    status: str = "ok"
 
 
 class ChangeEmailIn(BaseModel):
