@@ -723,10 +723,14 @@ void FlyoutWindow::DrawUpdateBar(const DRAWITEMSTRUCT* dis) {
   const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
   const COLORREF amber = RGB(245, 158, 11);
   const int mix = (hovered || pressed) ? 16 : 10;
-  const COLORREF bg = RGB(
-      (GetRValue(c_bg_) * (100 - mix) + GetRValue(amber) * mix) / 100,
-      (GetGValue(c_bg_) * (100 - mix) + GetGValue(amber) * mix) / 100,
-      (GetBValue(c_bg_) * (100 - mix) + GetBValue(amber) * mix) / 100);
+  // Mélange ambre/fond : construction manuelle du COLORREF (décalages bits,
+  // aucun cast) — la macro RGB() fait subir un cast (BYTE) aux composantes
+  // que MSVC replie en constantes (GetR/G/BValue(amber) est const) et déclenche
+  // C4310 traité en erreur. Le mélange reste dans [0,255] par construction.
+  const COLORREF bg =
+      ((GetRValue(c_bg_) * (100 - mix) + GetRValue(amber) * mix) / 100) |
+      (((GetGValue(c_bg_) * (100 - mix) + GetGValue(amber) * mix) / 100) << 8) |
+      (((GetBValue(c_bg_) * (100 - mix) + GetBValue(amber) * mix) / 100) << 16);
   HBRUSH brush = CreateSolidBrush(bg);
   FillRect(dc, &rc, brush);
   DeleteObject(brush);
