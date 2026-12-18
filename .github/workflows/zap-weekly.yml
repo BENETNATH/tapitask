@@ -1,0 +1,93 @@
+# Scan sécurité OWASP ZAP hebdomadaire sur instance éphémère
+# (spec : specs/2026-12-18-zap-weekly-ci.md). Le runner GitHub monte la
+# stack depuis les images GHCR publiques, lance les scans, dépose les
+# rapports en artefact, puis détruit l'instance.
+name: zap-weekly
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # lundi 06h00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Secrets générés à runtime, jamais en dur ni affichés dans les logs.
+      - name: Generate throwaway .env
+        run: |
+          umask 077
+          {
+            printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 16)"
+            printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)"
+          } > .env
+
+      - name: Start ephemeral stack
+        run: docker compose -f docker-compose.prod.yml --profile pg --profile web up -d --wait
+
+      # `up --wait` peut rendre la main avant qu'uvicorn accepte les
+      # connexions : boucle de reprise sur /version (max ~2 min), puis
+      # sonde /openapi.json pour décider du scan API.
+      - name: Wait for services
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/version >/dev/null && break
+            sleep 2
+          done
+          if ! curl -sf http://127.0.0.1:8000/version >/dev/null; then
+            echo "::error::API non joignable sur 127.0.0.1:8000 après 2 min — erreur d'infra"
+            exit 1
+          fi
+          if curl -sf -o /dev/null http://127.0.0.1:8000/openapi.json; then
+            echo "HAS_OPENAPI=1" >> "$GITHUB_ENV"
+          else
+            echo "HAS_OPENAPI=0" >> "$GITHUB_ENV"
+            echo "Pas de spec OpenAPI sur /openapi.json — scan API ignoré"
+          fi
+
+      # MD-3 : rc ≤ 2 = scan achevé (0 succès, 1 FAIL, 2 WARN) → vert, les
+      # rapports sont le signal hebdo ; rc = 3 = erreur → rouge. Les deux
+      # scans tournent toujours ; le job ne rouge que sur une erreur.
+      - name: Run ZAP scans
+        run: |
+          mkdir -p zap-reports
+          fail=0
+          set +e
+          docker run --network host -v "$PWD/zap-reports:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-full-scan.py -t http://127.0.0.1:8080 \
+            -r zap-web.html -J zap-web.json -w zap-web.md
+          rc=$?
+          set -e
+          echo "zap-full-scan.py : rc=$rc"
+          [ "$rc" -le 2 ] || fail=1
+          if [ "$HAS_OPENAPI" = "1" ]; then
+            set +e
+            docker run --network host -v "$PWD/zap-reports:/zap/wrk:rw" \
+              ghcr.io/zaproxy/zaproxy:stable \
+              zap-api-scan.py -t http://127.0.0.1:8000/openapi.json -f openapi \
+              -r zap-api.html -J zap-api.json -w zap-api.md
+            rc=$?
+            set -e
+            echo "zap-api-scan.py : rc=$rc"
+            [ "$rc" -le 2 ] || fail=1
+          fi
+          exit "$fail"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-reports
+          path: zap-reports
+          retention-days: 30
+
+      - name: Teardown
+        if: always()
+        run: docker compose -f docker-compose.prod.yml --profile pg --profile web down -v
