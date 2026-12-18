@@ -57,6 +57,8 @@ jobs:
       - name: Run ZAP scans
         run: |
           mkdir -p zap-reports
+          # Le conteneur ZAP tourne sans root : le dossier monté, détenu par le runner, lui est non inscriptible (Errno 13). Runner éphémère, aucun secret ici.
+          chmod 777 zap-reports
           fail=0
           set +e
           docker run --network host -v "$PWD/zap-reports:/zap/wrk:rw" \

@@ -35,7 +35,7 @@ UN seul fichier : `.github/workflows/zap-weekly.yml`. Aucun autre fichier modifi
 5. Scans ZAP via `docker run --network host -v "$PWD/zap-reports:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable` (réseau host pour joindre les ports 127.0.0.1 du runner) :
    - web : `zap-full-scan.py -t http://127.0.0.1:8080 -r zap-web.html -J zap-web.json -w zap-web.md` ;
    - API (si spec présente) : `zap-api-scan.py -t http://127.0.0.1:8000/openapi.json -f openapi -r zap-api.html -J zap-api.json -w zap-api.md` ;
-   - rapports écrits dans /zap/wrk (montage) puis copiés dans le workspace ;
+   - rapports écrits directement dans le dossier monté `$PWD/zap-reports` (upload-artifact le lit directement, pas de copie intermédiaire) ; `chmod 777 zap-reports` après `mkdir -p` est indispensable : le conteneur ZAP tourne en utilisateur non-root et ne peut pas écrire dans un dossier détenu par le runner (prouvé par le run 50297952210 : PermissionError /zap/wrk/zap-web.html → rc=3 → job rouge) ; runner éphémère, aucun secret dans ce dossier ;
    - codes de sortie selon MD-3 : rc ≤ 2 toléré (echo du code), rc = 3 → l'étape échoue.
 6. `actions/upload-artifact` du dossier zap-reports, `if: always()`.
 7. Teardown `docker compose -f docker-compose.prod.yml --profile pg --profile web down -v`, `if: always()`.
