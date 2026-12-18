@@ -7,9 +7,10 @@ name: Web image
 # à la publication d'une release ; en lancement manuel (workflow_dispatch),
 # construction et smoke test sans pousser d'étiquette publiée.
 # L'image nginx configure le type MIME application/wasm pour les .wasm (§2.3) —
-# sans cela l'application web ne se charge pas.
-# Smoke test (§2.4) : sqlite3.wasm est servi avec ce type MIME et la page
-# d'accueil répond.
+# sans cela l'application web ne se charge pas. Elle pose aussi les headers de
+# sécurité (default.conf personnalisé : server_tokens off + add_header MD-1/MD-3).
+# Smoke test (§2.4) : sqlite3.wasm est servi avec ce type MIME, la page
+# d'accueil répond et les headers de sécurité sont présents.
 
 on:
   release:
@@ -59,10 +60,12 @@ jobs:
         working-directory: app
         run: flutter build web --release --dart-define=APP_VERSION=${{ steps.meta.outputs.version }}
 
-      - name: Image nginx (MIME application/wasm pour .wasm — §2.3)
+      - name: Image nginx (MIME application/wasm — §2.3, headers de sécurité — MD-1/MD-3)
         # Contexte = seule la sortie du build web : Dockerfile généré ici,
         # rien de temporaire dans le repo. Le bloc types de conf.d fusionne
-        # avec le mime.types par défaut de nginx.
+        # avec le mime.types par défaut de nginx. default.conf remplace le
+        # stock (même comportement : listen 80, root html, index.html, 50x)
+        # avec server_tokens off + les headers de sécurité.
         run: |
           set -eu
           cd app/build/web
@@ -70,10 +73,34 @@ jobs:
           FROM nginx:alpine
           COPY . /usr/share/nginx/html
           RUN printf 'types {\n\tapplication/wasm wasm;\n}\n' > /etc/nginx/conf.d/wasm.conf
+          COPY <<'NGINX' /etc/nginx/conf.d/default.conf
+          server {
+              listen 80;
+              server_tokens off;
+
+              add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:; object-src 'none'" always;
+              add_header X-Content-Type-Options "nosniff" always;
+              add_header X-Frame-Options "DENY" always;
+              add_header Referrer-Policy "same-origin" always;
+              add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+              add_header Cross-Origin-Opener-Policy "same-origin" always;
+              add_header Cross-Origin-Resource-Policy "same-origin" always;
+
+              location / {
+                  root /usr/share/nginx/html;
+                  index index.html;
+              }
+
+              error_page 500 502 503 504 /50x.html;
+              location = /50x.html {
+                  root /usr/share/nginx/html;
+              }
+          }
+          NGINX
           EOF
           docker build -t tapitask-web:smoke .
 
-      - name: Smoke test — sqlite3.wasm en application/wasm + accueil
+      - name: Smoke test — sqlite3.wasm en application/wasm, accueil et headers de sécurité
         run: |
           set -eu
           docker run -d --name web-smoke -p 8080:80 tapitask-web:smoke
@@ -87,6 +114,20 @@ jobs:
             | awk -F': ' 'tolower($1) == "content-type" { print $2 }')
           if [ "$mime" != "application/wasm" ]; then
             echo "sqlite3.wasm servi avec '$mime' — attendu 'application/wasm'"
+            exit 1
+          fi
+          headers=$(curl -sI http://127.0.0.1:8080/ | tr -d '\r')
+          for h in content-security-policy x-frame-options x-content-type-options \
+                   cross-origin-opener-policy cross-origin-resource-policy; do
+            if ! printf '%s\n' "$headers" | grep -qi "^${h}:"; then
+              echo "header de sécurité manquant : ${h}"
+              exit 1
+            fi
+          done
+          server=$(printf '%s\n' "$headers" \
+            | awk -F': ' 'tolower($1) == "server" { print $2 }')
+          if printf '%s' "$server" | grep -Eq '^nginx/[0-9]'; then
+            echo "le header Server fuite la version : '$server'"
             exit 1
           fi
 

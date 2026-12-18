@@ -74,6 +74,16 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    # MD-4 : API JSON, pas de HTML — nosniff + CORP seulement (les findings
+    # ZAP API étaient CORP + nosniff), ni CSP ni frame headers.
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    return response
+
+
 @app.exception_handler(RequestValidationError)
 async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
     # 400 (not 422): clean rejection of malformed bodies — e.g. a U+0000 in
